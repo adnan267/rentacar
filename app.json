@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Allah Hu Rent a Car",
+    "slug": "allah-hu-rent-a-car",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.allahhu.rentacar",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "com.allahhu.rentacar"
+    },
+    "plugins": [
+      "expo-asset",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Allah Hu Rent a Car to use the camera for CNIC and customer photos.",
+          "photosPermission": "Allow Allah Hu Rent a Car to choose CNIC and customer photos from your gallery."
+        }
+      ]
+    ]
+  }
+}
