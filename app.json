@@ -22,10 +22,20 @@
         "expo-image-picker",
         {
           "cameraPermission": "Allow the app to use the camera for CNIC and customer photos.",
-          "photosPermission": "Allow the app to choose CNIC and customer photos from your gallery."
+          "photosPermission": "Allow the app to choose CNIC and customer photos from your gallery.",
+          "microphonePermission": "Allow the app to record sound with car videos."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-video",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow the app to save car videos to your gallery.",
+          "savePhotosPermission": "Allow the app to save car videos to your gallery.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
     ]
   }
 }

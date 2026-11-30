@@ -10,6 +10,7 @@ Android app for rent-a-car businesses. Xeon Net gives the app to many companies;
   - *Staff* use the app (bookings, customers, cars, payments, handover, return, invoices, reports).
 - **Data:** everything is saved on the phone first, so the app works without internet. Only logins and the text records (bookings, payments, customers, cars) go online. When there is internet they are copied to the online backup and to the other phones of the same company. If a phone is reset, install the app and log in to get them back. If two phones change the same record, the newest change is kept.
 - **Pictures stay on the phone:** CNIC and customer photos are never uploaded, so they use no online space. They are lost if the phone is reset.
+- **Car videos:** record (or choose) a video of the car at handover, at return, or any time from the vehicle page. Videos are saved only on the phone, never uploaded. Each video has a "Save in gallery" button to keep a copy in the phone gallery.
 - **Branding:** each company has its own name and logo (set by Xeon Net admin). They show in the app, on invoices and in the PDF.
 
 ## Files

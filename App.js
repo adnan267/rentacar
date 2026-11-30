@@ -12,6 +12,7 @@ import { SuperAdmin, Users } from './src/Admin';
 import { P, applyTheme, R, Btn, Card, T, Row, Pill, Pic, Footer } from './src/ui';
 import { DEVELOPER, LOCK_AFTER_MIN } from './src/config';
 import { Logo } from './src/logo';
+import * as vid from './src/videos';
 
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); // local date, not UTC
 const D = d => ymd(new Date(Date.now() + d * 864e5));
@@ -46,6 +47,20 @@ function Main({ account, setAccount, onLock, onLogout }) {
   const load = async () => { try { const [c, b, cu] = await Promise.all([api.listVehicles(), api.listBookings(), api.listCustomers()]); setCars(c); setBk(b); setCusts(cu); }
     catch (e) { Alert.alert('Connection problem', e.message); } setBusy(false); };
   const refresh = async () => setPend(await api.pendingCount());
+  const [vids, setVids] = useState([]);
+  const loadVids = async () => setVids(await vid.listVideos());
+  useEffect(() => { loadVids(); }, [nav]);
+  const carOf = b => cars.find(x => x.id === b.vehicleId) || cars.find(x => x.reg === b.reg) || {};
+  const record = async meta => { if (await vid.addVideo(meta)) loadVids(); };
+  const vrow = v => (<Card key={v.id}><Row><Text style={{ fontSize: 26 }}>🎬</Text><View style={{ flex: 1 }}>
+      <T b>{v.label} · {v.car}{v.reg ? ' (' + v.reg + ')' : ''}</T>
+      <T m>{new Date(v.at).toLocaleString()} · {vid.mb(v.size)}{v.seconds ? ' · ' + v.seconds + ' s' : ''}{v.inGallery ? ' · in gallery' : ''}</T></View></Row>
+    <Row style={{ marginTop: 8, flexWrap: 'wrap' }}><Btn o t="▶ Play" onPress={() => go('vid', { id: v.id, back: nav })} />
+      {!v.inGallery && <Btn o t="Save in gallery" onPress={async () => { await vid.saveToGallery(v); loadVids(); }} />}
+      <Btn o danger t="Delete" onPress={() => Alert.alert('Delete video?', v.inGallery ? 'It stays in the phone gallery.' : 'It is not in the gallery, so it will be gone for good.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: async () => { await vid.deleteVideo(v); loadVids(); } }])} /></Row></Card>);
+  const vidBlock = (title, list, meta, btn) => (<><T b style={{ marginTop: 14 }}>{title}</T>
+    <Btn o t={btn} style={{ marginTop: 6 }} onPress={() => record(meta)} />
+    {list.map(vrow)}{!list.length ? <T m style={{ marginTop: 6 }}>No video yet. Videos stay only on this phone.</T> : null}</>);
   useEffect(() => {
     load().then(refresh); api.sync();
     const off = api.onEvent(ev => {
@@ -99,7 +114,8 @@ function Main({ account, setAccount, onLock, onLogout }) {
   const det = () => { const c = car(nav.sel); return (<>
     <Card style={{ alignItems: 'center' }}><Pic c={c.color} s={160} /><T b style={{ fontSize: 20, marginTop: 10 }}>{c.name} {c.year}</T><T big>{R(c.rate)} / day</T><T m>{c.status}</T></Card>
     <Card>{[['Registration', c.reg], ['Transmission', c.trans], ['Fuel', c.fuel], ['Seats', c.seats]].map(x => <Row key={x[0]} style={{ justifyContent: 'space-between', paddingVertical: 6 }}><T m>{x[0]}</T><T b>{x[1]}</T></Row>)}</Card>
-    <Btn t={t.book} dis={c.status !== 'Available'} onPress={() => newBk(c.id)} />{c.status !== 'Rented' && <Btn o t={c.status === 'Maintenance' ? 'Mark available' : 'Send to maintenance'} style={{ marginTop: 8 }} onPress={async () => { await api.updateVehicle(c.id, { status: c.status === 'Maintenance' ? 'Available' : 'Maintenance' }); await load(); }} />}</>); };
+    <Btn t={t.book} dis={c.status !== 'Available'} onPress={() => newBk(c.id)} />{c.status !== 'Rented' && <Btn o t={c.status === 'Maintenance' ? 'Mark available' : 'Send to maintenance'} style={{ marginTop: 8 }} onPress={async () => { await api.updateVehicle(c.id, { status: c.status === 'Maintenance' ? 'Available' : 'Maintenance' }); await load(); }} />}
+    {vidBlock('Car videos', vids.filter(v => v.vehicleId === c.id), { vehicleId: c.id, car: c.name, reg: c.reg, label: 'General' }, '🎬 Record car video')}</>); };
 
   const book = () => { const c = car(f.car), n = api.days(f.from, f.to), total = c ? c.rate * n : 0; return (<>
     <Row style={{ marginVertical: 6 }}>{[1, 2, 3].map(i => <View key={i} style={{ flex: 1, height: 5, borderRadius: 9, backgroundColor: i <= step ? '#1f9d55' : P.l }} />)}</Row>
@@ -124,7 +140,8 @@ function Main({ account, setAccount, onLock, onLogout }) {
       {LINES.map(x =>
         <Row key={x[0]} style={{ justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderColor: P.l }}><T m>{x[0]}</T><T b>{x[1]}</T></Row>)}
       <Row style={{ justifyContent: 'space-between', marginTop: 10 }}><T>Remaining balance</T><T big>{R(rem)}</T></Row></Card>
-      <Btn t="Share invoice (text)" onPress={() => Share.share({ message: msg })} /><Btn o t="Save / share PDF" style={{ marginTop: 8 }} onPress={() => makePdf(co, b, no, LINES, rem)} /><T m style={{ marginTop: 8 }}>Pick WhatsApp in the share sheet and press send yourself.</T></>); };
+      <Btn t="Share invoice (text)" onPress={() => Share.share({ message: msg })} /><Btn o t="Save / share PDF" style={{ marginTop: 8 }} onPress={() => makePdf(co, b, no, LINES, rem)} /><T m style={{ marginTop: 8 }}>Pick WhatsApp in the share sheet and press send yourself.</T>
+      {vids.some(v => v.bookingId === b.id) ? <><T b style={{ marginTop: 14 }}>Car videos of this booking</T>{vids.filter(v => v.bookingId === b.id).map(vrow)}</> : null}</>); };
 
   const rep = () => { const m = D(0).slice(0, 7), mo = bk.filter(b => b.date.startsWith(m)), by = {};
     bk.forEach(b => { by[b.car] = (by[b.car] || 0) + b.paid; });
@@ -156,15 +173,20 @@ function Main({ account, setAccount, onLock, onLogout }) {
       setErr(e); if (Object.keys(e).length) return;
       try { await api.addVehicle({ name: f.vn.trim(), year: f.vyear || null, reg: f.vreg.trim().toUpperCase(), rate: f.vrate, seats: f.vseats || 4 }); await load(); go('cars'); }
       catch (x) { Alert.alert('Could not save', x.message); } }} /></>);
-  const hand = () => (<>{fld('odo', 'Odometer reading (km)', 1)}{fuelRow()}
-    <Btn t="Confirm handover" style={{ marginTop: 16 }} onPress={async () => { try { await api.handover(nav.sel, { odometer: f.odo, fuel: f.fuelS }); await load(); go('pay'); } catch (x) { Alert.alert('Failed', x.message); } }} /></>);
+  const hand = () => { const b = bk.find(x => x.id === nav.sel), c = carOf(b); return (<>
+    <Card><T b>{b.id} · {b.name}</T><T m>{b.car} · {show(b.from)} → {show(b.to)}</T></Card>
+    {fld('odo', 'Odometer reading (km)', 1)}{fuelRow()}
+    {vidBlock('Car video before handover', vids.filter(v => v.bookingId === b.id && v.label === 'Handover'), { vehicleId: c.id || b.vehicleId, car: b.car, reg: b.reg, bookingId: b.id, label: 'Handover' }, '🎬 Record car video (recommended)')}
+    <Btn t="Confirm handover" style={{ marginTop: 16 }} onPress={async () => { try { await api.handover(nav.sel, { odometer: f.odo, fuel: f.fuelS }); await load(); go('pay'); } catch (x) { Alert.alert('Failed', x.message); } }} /></>); };
   const ret = () => { const b = bk.find(x => x.id === nav.sel), p = api.previewReturn(b, { damage: f.dmg, fuelCharge: f.fuelC, other: f.oth }); return (<>
     <Card><T b>{b.id} · {b.name}</T><T m>{b.car} · due {show(b.to)} · handed over at {b.handedOver.odometer} km</T></Card>
-    {fld('odo', 'Odometer now (km)', 1)}{fuelRow()}{fld('dmg', 'Damage charge (Rs.)', 1)}{fld('fuelC', 'Fuel charge (Rs.)', 1)}{fld('oth', 'Other charges (Rs.)', 1)}
+    {fld('odo', 'Odometer now (km)', 1)}{fuelRow()}{vidBlock('Car video at return', vids.filter(v => v.bookingId === b.id && v.label === 'Return'), { vehicleId: carOf(b).id || b.vehicleId, car: b.car, reg: b.reg, bookingId: b.id, label: 'Return' }, '🎬 Record car video at return')}
+    {vids.some(v => v.bookingId === b.id && v.label === 'Handover') ? <T m style={{ marginTop: 6 }}>Compare with the handover video: {vids.filter(v => v.bookingId === b.id && v.label === 'Handover').length} saved (Payments → this booking → Invoice).</T> : null}
+    {fld('dmg', 'Damage charge (Rs.)', 1)}{fld('fuelC', 'Fuel charge (Rs.)', 1)}{fld('oth', 'Other charges (Rs.)', 1)}
     <Card><Row style={{ justifyContent: 'space-between' }}><T m>Late charge</T><T b>{R(p.late)}</T></Row><Row style={{ justifyContent: 'space-between' }}><T m>Unpaid rent + charges</T><T b>{R(p.owed)}</T></Row><Row style={{ justifyContent: 'space-between' }}><T m>Deposit held</T><T b>{R(b.deposit)}</T></Row>
       <Row style={{ justifyContent: 'space-between', marginTop: 6 }}><T b>{p.extraDue > 0 ? 'Customer must pay' : 'Refund to customer'}</T><T big>{R(p.extraDue > 0 ? p.extraDue : p.refund)}</T></Row></Card>
     <Btn t="Confirm return" onPress={async () => { try { await api.returnVehicle(b.id, { odometer: f.odo, fuel: f.fuelS, damage: f.dmg, fuelCharge: f.fuelC, other: f.oth }); await load(); go('inv', b.id); } catch (x) { Alert.alert('Failed', x.message); } }} /></>); };
-  const bak = () => (<><Card><T b>Online backup</T><T m>Everything is saved on this phone. Bookings, payments, customers and cars are also copied online automatically when there is internet. If the phone is reset or lost, install the app and log in to get them back.</T><T m style={{ marginTop: 6, color: '#b36b00' }}>CNIC and customer photos stay ONLY on this phone. They are not backed up online and are lost if the phone is reset.</T>
+  const bak = () => (<><Card><T b>Online backup</T><T m>Everything is saved on this phone. Bookings, payments, customers and cars are also copied online automatically when there is internet. If the phone is reset or lost, install the app and log in to get them back.</T><T m style={{ marginTop: 6, color: '#b36b00' }}>CNIC and customer photos stay ONLY on this phone. They are not backed up online and are lost if the phone is reset.</T><T m style={{ marginTop: 6, color: '#b36b00' }}>Car videos also stay only on this phone ({vids.length} video(s), {vid.mb(vids.reduce((a, v) => a + (v.size || 0), 0))}). Use "Save in gallery" to keep a copy in the phone gallery.</T>
     <T style={{ marginTop: 8 }}>{syncLine}</T><T m>Last full sync: {ago(st.at)}</T>
     <Btn t={st.state === 'syncing' ? 'Backing up...' : 'Back up now'} dis={st.state === 'syncing'} style={{ marginTop: 10 }} onPress={() => api.sync()} /></Card>
     {owner && <><Card><T b>Extra copy as text (optional)</T><T m>Saves the data as text you can send to yourself. Photos are not included.</T>
@@ -176,12 +198,15 @@ function Main({ account, setAccount, onLock, onLogout }) {
       <Row style={{ marginTop: 10 }}><Btn o t="Lock" style={{ flex: 1 }} onPress={onLock} /><Btn o danger t="Log out" style={{ flex: 1 }} onPress={onLogout} /></Row></Card>
     <Footer /></>);
   const users = () => <Users account={account} />;
-  const V = { home, cars: list, det, book, pay, inv, rep, cust, cadd, vadd, hand, ret, bak, users }, tab = nav.v === 'det' ? 'cars' : ['inv', 'hand', 'ret'].includes(nav.v) ? 'pay' : nav.v;
-  const title = { home: co.name, cars: t.cars, det: 'Vehicle', book: t.book, pay: t.pay, inv: 'Invoice', rep: 'Reports', cust: 'Customers', cadd: 'New customer', vadd: 'New vehicle', hand: 'Hand over vehicle', ret: 'Return vehicle', bak: 'Backup & account', users: 'Users' }[nav.v];
-  const back = { det: 'cars', book: 'home', inv: 'pay', cust: 'home', cadd: nav.sel === 'book' ? 'book' : 'cust', vadd: 'home', hand: 'pay', ret: 'pay', bak: 'home', users: 'home' }[nav.v];
+  const vidv = () => { const v = vids.find(x => x.id === (nav.sel && nav.sel.id)); if (!v) return <Card><T m>Video not found.</T></Card>;
+    return (<><vid.Player uri={v.uri} /><Card><T b>{v.label} · {v.car}{v.reg ? ' (' + v.reg + ')' : ''}</T><T m>{new Date(v.at).toLocaleString()} · {vid.mb(v.size)}{v.inGallery ? ' · in gallery' : ''}</T>
+      {!v.inGallery && <Btn o t="Save in gallery" style={{ marginTop: 8 }} onPress={async () => { await vid.saveToGallery(v); loadVids(); }} />}</Card></>); };
+  const V = { home, cars: list, det, book, pay, inv, rep, cust, cadd, vadd, hand, ret, bak, users, vid: vidv }, tab = nav.v === 'det' ? 'cars' : ['inv', 'hand', 'ret'].includes(nav.v) ? 'pay' : nav.v;
+  const title = { home: co.name, cars: t.cars, det: 'Vehicle', book: t.book, pay: t.pay, inv: 'Invoice', rep: 'Reports', cust: 'Customers', cadd: 'New customer', vadd: 'New vehicle', hand: 'Hand over vehicle', ret: 'Return vehicle', bak: 'Backup & account', users: 'Users', vid: 'Car video' }[nav.v];
+  const back = { det: 'cars', book: 'home', inv: 'pay', cust: 'home', cadd: nav.sel === 'book' ? 'book' : 'cust', vadd: 'home', hand: 'pay', ret: 'pay', bak: 'home', users: 'home', vid: 'x' }[nav.v];
   const Tab = ({ k, i, l }) => <TouchableOpacity onPress={() => go(k)} style={{ flex: 1, alignItems: 'center', padding: 8 }}><Text style={{ fontSize: 18 }}>{i}</Text><Text style={{ fontSize: 12, color: tab === k ? P.g : P.m, fontWeight: '600' }}>{l}</Text></TouchableOpacity>;
   return (<View style={{ flex: 1, backgroundColor: P.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 44 }}>
-    <Row style={{ padding: 14 }}>{back && <Btn o t="←" onPress={() => go(back)} />}<Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: P.g }}>{title}</Text><Btn o t={ur ? 'EN' : 'اردو'} onPress={() => setUr(!ur)} /></Row>
+    <Row style={{ padding: 14 }}>{back && <Btn o t="←" onPress={() => nav.v === 'vid' ? go(nav.sel.back.v, nav.sel.back.sel) : go(back)} />}<Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: P.g }}>{title}</Text><Btn o t={ur ? 'EN' : 'اردو'} onPress={() => setUr(!ur)} /></Row>
     {busy ? <ActivityIndicator style={{ marginTop: 60 }} color={P.g} size="large" /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, paddingTop: 0, paddingBottom: 110 }}>{V[nav.v]()}</ScrollView>}
     <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', backgroundColor: P.card, borderTopWidth: 1, borderColor: P.l, paddingBottom: 14 }}>
       <Tab k="home" i="🏠" l={t.home} /><Tab k="cars" i="🚗" l={t.cars} />
@@ -192,7 +217,7 @@ function Main({ account, setAccount, onLock, onLogout }) {
 export default function App() {
   applyTheme(useColorScheme() === 'dark');
   const [account, setAccount] = useState(null), awayFrom = useRef(null);
-  const lockNow = async () => { api.useAccount(null); setAccount(null); await auth.lock(); };
+  const lockNow = async () => { api.useAccount(null); vid.useVideoCompany(null); setAccount(null); await auth.lock(); };
   useEffect(() => {
     const s = AppState.addEventListener('change', x => {
       if (x === 'background') { if (!awayFrom.current) awayFrom.current = Date.now(); }
@@ -201,7 +226,7 @@ export default function App() {
     });
     return () => s.remove();
   }, []);
-  const unlocked = a => { api.useAccount(a.role === 'super' ? null : a); setAccount(a); };
+  const unlocked = a => { api.useAccount(a.role === 'super' ? null : a); vid.useVideoCompany(a.companyId); setAccount(a); };
   const logout = () => Alert.alert('Log out?', 'Your login will be removed from this phone. To log in again you need the email, password and internet. Data stays on the phone and online.', [
     { text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: async () => { const id = account.userId; await lockNow(); await auth.forget(id); } }]);
   if (!account) return <View style={{ flex: 1, backgroundColor: P.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 44 }}><Login onUnlocked={unlocked} /></View>;
