@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,9 +38,19 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/RentACarManager-${GITHUB_SHA::7}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk out/RentACarManager.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: rentacar-apk
           path: out/*.apk
+
+      # Same APK on the Releases page with a fixed link, easy to open on a phone:
+      # https://github.com/<owner>/<repo>/releases/download/apk-latest/RentACarManager.apk
+      - name: Publish APK to the "apk-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest out/RentACarManager.apk --target "$GITHUB_SHA" --title "Rent A Car Manager - latest APK" \
+            --notes "Built from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) on $(date -u '+%Y-%m-%d %H:%M UTC'). Developed by Xeon Net - xeonnet.site" --prerelease

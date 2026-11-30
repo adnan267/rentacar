@@ -30,7 +30,7 @@ Android app for rent-a-car businesses. Xeon Net gives the app to many companies;
 4. Put the project URL and anon key in `src/config.js`.
 
 ## Get the APK
-GitHub → **Actions** → **Build APK** → **Run workflow** (it also runs on every push to `main`). After about 15–25 minutes, open the run, download **rentacar-apk** under Artifacts, unzip it, send the `.apk` to the phone and install it (allow "install unknown apps").
+GitHub → **Actions** → **Build APK** → **Run workflow** (it also runs on every push to `main`). After about 10 minutes the newest APK is at https://github.com/adnan267/rentacar/releases/download/apk-latest/RentACarManager.apk — open that link on the phone and install it (allow "install unknown apps"). It is also under Artifacts on the run page.
 
 This APK is for direct installation, not the Play Store.
 
