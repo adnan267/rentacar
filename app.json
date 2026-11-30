@@ -1,19 +1,19 @@
 {
   "expo": {
-    "name": "Allah Hu Rent a Car",
-    "slug": "allah-hu-rent-a-car",
+    "name": "Rent A Car Manager",
+    "slug": "rent-a-car-manager",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "android": {
-      "package": "com.allahhu.rentacar",
+      "package": "com.xeonnet.rentacar",
       "versionCode": 1,
       "permissions": [
         "android.permission.CAMERA"
       ]
     },
     "ios": {
-      "bundleIdentifier": "com.allahhu.rentacar"
+      "bundleIdentifier": "com.xeonnet.rentacar"
     },
     "plugins": [
       "expo-asset",
@@ -21,10 +21,11 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow Allah Hu Rent a Car to use the camera for CNIC and customer photos.",
-          "photosPermission": "Allow Allah Hu Rent a Car to choose CNIC and customer photos from your gallery."
+          "cameraPermission": "Allow the app to use the camera for CNIC and customer photos.",
+          "photosPermission": "Allow the app to choose CNIC and customer photos from your gallery."
         }
-      ]
+      ],
+      "expo-secure-store"
     ]
   }
 }

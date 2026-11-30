@@ -1,13 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, useColorScheme, Share, Alert, ActivityIndicator, StatusBar, Platform, Image } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, useColorScheme, Share, Alert, ActivityIndicator, StatusBar, Platform, Image, AppState } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as api from './src/api';
+import * as auth from './src/auth';
+import Login from './src/Login';
+import { SuperAdmin, Users } from './src/Admin';
+import { P, applyTheme, R, Btn, Card, T, Row, Pill, Pic, Footer } from './src/ui';
+import { DEVELOPER, LOCK_AFTER_MIN } from './src/config';
 
-const R = n => 'Rs. ' + Math.round(n).toLocaleString('en-US');
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); // local date, not UTC
 const D = d => ymd(new Date(Date.now() + d * 864e5));
 const show = s => s.split('-').reverse().join('-');
@@ -15,44 +19,43 @@ const blank = () => ({ name: '', cnic: '', mobile: '', address: '', custId: null
   vn: '', vyear: 2022, vreg: '', vrate: 0, vseats: 4, odo: 0, fuelS: 'Full', dmg: 0, fuelC: 0, oth: 0 });
 const L = { en: { home: 'Home', cars: 'Cars', pay: 'Payments', book: 'New booking', tag: 'Drive Your Journey With Trust' },
             ur: { home: 'ہوم', cars: 'گاڑیاں', pay: 'ادائیگیاں', book: 'نئی بکنگ', tag: 'آپ کے سفر میں ہمارا ساتھ' } };
-let P;
-const pal = d => d ? { bg: '#0e1511', card: '#17201b', t: '#e8efea', m: '#9aa8a0', l: '#28352d', g: '#2b9460', sel: '#1b3326' }
-                    : { bg: '#f1f4f2', card: '#fff', t: '#1d2421', m: '#66726c', l: '#e0e7e3', g: '#0b4d2c', sel: '#e6f4ec' };
-const Btn = ({ t, onPress, o, light, dis, style }) => (
-  <TouchableOpacity disabled={dis} onPress={onPress} style={[{ minHeight: 46, borderRadius: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', opacity: dis ? .5 : 1,
-    backgroundColor: light ? '#fff' : o ? P.card : P.g, borderWidth: o ? 1.5 : 0, borderColor: P.g }, style]}>
-    <Text style={{ fontWeight: '700', color: light ? '#0b4d2c' : o ? P.g : '#fff' }}>{t}</Text></TouchableOpacity>);
-const Card = ({ children, sel, style, onPress }) => { const C = onPress ? TouchableOpacity : View;
-  return <C onPress={onPress} style={[{ backgroundColor: sel ? P.sel : P.card, borderColor: sel ? P.g : P.l, borderWidth: sel ? 2 : 1, borderRadius: 16, padding: 14, marginVertical: 6 }, style]}>{children}</C>; };
-const T = ({ children, m, b, big, style }) => <Text style={[{ color: m ? P.m : P.t, fontSize: big ? 26 : m ? 13 : 15, fontWeight: b || big ? '700' : '400' }, big && { color: P.g }, style]}>{children}</Text>;
-const Row = ({ children, style }) => <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10 }, style]}>{children}</View>;
-const Pill = ({ ok }) => <Text style={{ backgroundColor: ok ? P.sel : '#fdecd0', color: ok ? P.g : '#b36b00', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 99, fontSize: 12, fontWeight: '700', overflow: 'hidden' }}>{ok === true ? 'Paid' : ok === false ? 'Pending' : ''}</Text>;
-const Pic = ({ c, s = 56 }) => <View style={{ width: s, height: s * .7, borderRadius: 10, backgroundColor: c, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: P.l }}><Text style={{ fontSize: s * .4 }}>🚗</Text></View>;
+const ago = iso => { if (!iso) return 'never'; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' day(s) ago'; };
 
 const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const keep = async r => { // copy the photo into the app's own folder so it stays after the camera/gallery cache is cleared
   if (r.canceled || !r.assets || !r.assets[0]) return null;
   const dir = FileSystem.documentDirectory + 'photos/'; await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
-  const to = dir + Date.now() + '.jpg'; await FileSystem.copyAsync({ from: r.assets[0].uri, to }); return to; };
+  const to = dir + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg'; await FileSystem.copyAsync({ from: r.assets[0].uri, to }); return to; };
 const pickPhoto = () => new Promise(resolve => Alert.alert('Add photo', 'Choose a source', [
   { text: 'Camera', onPress: async () => { try { const p = await ImagePicker.requestCameraPermissionsAsync(); if (!p.granted) { Alert.alert('Permission needed', 'Allow camera access in the phone settings.'); return resolve(null); }
     resolve(await keep(await ImagePicker.launchCameraAsync({ quality: 0.6 }))); } catch (e) { Alert.alert('Camera failed', e.message); resolve(null); } } },
   { text: 'Gallery', onPress: async () => { try { resolve(await keep(await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 }))); } catch (e) { Alert.alert('Gallery failed', e.message); resolve(null); } } },
   { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) }], { cancelable: true, onDismiss: () => resolve(null) }));
-const makePdf = async (b, no, lines, rem) => { try {
+const makePdf = async (co, b, no, lines, rem) => { try {
   const row = x => `<tr><td style="padding:6px;border-bottom:1px solid #ddd;color:#555">${esc(x[0])}</td><td style="padding:6px;border-bottom:1px solid #ddd;text-align:right"><b>${esc(x[1])}</b></td></tr>`;
-  const html = `<html><body style="font-family:sans-serif;padding:24px"><h1 style="color:#0b4d2c;text-align:center;margin:0">Allah Hu Rent a Car</h1><h3 style="text-align:center">Rental Invoice</h3><p style="text-align:center">${esc(no)} - ${esc(show(b.date))}</p><table style="width:100%;border-collapse:collapse">${lines.map(row).join('')}</table><h2 style="text-align:right">Remaining: ${esc(R(rem))}</h2><p style="text-align:center;color:#777">Thank you for choosing Allah Hu Rent a Car</p></body></html>`;
+  const html = `<html><body style="font-family:sans-serif;padding:24px"><h1 style="color:#0b4d2c;text-align:center;margin:0">${esc(co.name)}</h1>${co.phone || co.address ? `<p style="text-align:center;margin:4px 0;color:#555">${esc([co.address, co.phone].filter(Boolean).join(' · '))}</p>` : ''}<h3 style="text-align:center">Rental Invoice</h3><p style="text-align:center">${esc(no)} - ${esc(show(b.date))}</p><table style="width:100%;border-collapse:collapse">${lines.map(row).join('')}</table><h2 style="text-align:right">Remaining: ${esc(R(rem))}</h2><p style="text-align:center;color:#777">Thank you for choosing ${esc(co.name)}</p><p style="text-align:center;color:#aaa;font-size:10px">Software by ${esc(DEVELOPER)}</p></body></html>`;
   const { uri } = await Print.printToFileAsync({ html }); await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
 } catch (x) { Alert.alert('PDF failed', x.message); } };
 
-export default function App() {
-  P = pal(useColorScheme() === 'dark');
-  const [cars, setCars] = useState([]), [bk, setBk] = useState([]), [busy, setBusy] = useState(true), [ur, setUr] = useState(false), [custs, setCusts] = useState([]), [q, setQ] = useState(''), [tmp, setTmp] = useState({}), [dp, setDp] = useState(null);
+function Main({ account, setAccount, onLock, onLogout }) {
+  const co = account.company || { name: 'Company' }, owner = account.role === 'owner';
+  const [cars, setCars] = useState([]), [bk, setBk] = useState([]), [busy, setBusy] = useState(true), [ur, setUr] = useState(false), [custs, setCusts] = useState([]), [q, setQ] = useState(''), [tmp, setTmp] = useState({}), [dp, setDp] = useState(null), [st, setSt] = useState(api.syncStatus()), [pend, setPend] = useState(0);
   const [nav, setNav] = useState({ v: 'home', sel: null }), [step, setStep] = useState(1), [err, setErr] = useState({}), [f, setF] = useState(blank());
   const t = L[ur ? 'ur' : 'en'], go = (v, sel = null) => { setErr({}); setNav({ v, sel }); };
   const load = async () => { try { const [c, b, cu] = await Promise.all([api.listVehicles(), api.listBookings(), api.listCustomers()]); setCars(c); setBk(b); setCusts(cu); }
     catch (e) { Alert.alert('Connection problem', e.message); } setBusy(false); };
-  useEffect(() => { load(); }, []);
+  const refresh = async () => setPend(await api.pendingCount());
+  useEffect(() => {
+    load().then(refresh); api.sync();
+    const off = api.onEvent(ev => {
+      if (ev.type === 'data') load();
+      if (ev.type === 'status') { setSt(api.syncStatus()); refresh(); }
+      if (ev.type === 'account') setAccount(ev.account);
+      if (ev.type === 'blocked') { Alert.alert('Access stopped', ev.message); onLock(); }
+    });
+    return off;
+  }, []);
+  const syncLine = st.state === 'syncing' ? 'Backing up...' : st.state === 'offline' ? 'Offline' + (pend ? ' · ' + pend + ' change(s) will back up when online' : '') : st.state === 'error' ? 'Backup problem: ' + st.error : 'Backed up ' + ago(st.at) + (pend ? ' · ' + pend + ' waiting' : '');
   const newBk = id => { setF({ ...blank(), car: id || null }); setStep(1); setErr({}); go('book'); };
   const car = id => cars.find(c => c.id === id);
 
@@ -79,15 +82,16 @@ export default function App() {
 
   const home = () => (<>
     <View style={{ backgroundColor: '#0f6b3a', borderRadius: 20, padding: 20 }}>
-      <Text style={{ color: '#fff', fontSize: 28, fontWeight: '700' }}>{'Allah Hu\nRent a Car'}</Text>
-      <Text style={{ color: '#d6efe0', marginVertical: 8 }}>{t.tag}</Text><Btn light t={t.book} onPress={() => newBk()} style={{ alignSelf: 'flex-start' }} /></View>
+      <Text style={{ color: '#fff', fontSize: 28, fontWeight: '700' }}>{co.name}</Text>
+      <Text style={{ color: '#d6efe0', marginVertical: 8 }}>{t.tag}</Text><Btn light t={t.book} onPress={() => newBk()} style={{ alignSelf: 'flex-start' }} />
+      <Text style={{ color: '#d6efe0', marginTop: 10, fontSize: 12 }}>{account.name} ({owner ? 'Owner' : 'Staff'}) · {syncLine}</Text></View>
     <Row style={{ marginTop: 10 }}>{[['Vehicles', cars.length], ['Available', cars.filter(c => c.status === 'Available').length], ['Rented', cars.filter(c => c.status === 'Rented').length]].map(x =>
       <Card key={x[0]} style={{ flex: 1 }}><T big>{x[1]}</T><T m>{x[0]}</T></Card>)}</Row>
     <Card><T m>Received</T><T big>{R(bk.reduce((a, b) => a + b.paid, 0))}</T><T m>Outstanding {R(bk.reduce((a, b) => a + b.total - b.paid, 0))}</T></Card>
-    <Row style={{ marginTop: 10, flexWrap: 'wrap' }}><Btn o t="Customers" onPress={() => go('cust')} /><Btn o t="Add vehicle" onPress={() => { setF(blank()); go('vadd'); }} /><Btn o t="Backup" onPress={() => go('bak')} /></Row>
+    <Row style={{ marginTop: 10, flexWrap: 'wrap' }}><Btn o t="Customers" onPress={() => go('cust')} /><Btn o t="Add vehicle" onPress={() => { setF(blank()); go('vadd'); }} /><Btn o t="Backup" onPress={() => go('bak')} />{owner && <Btn o t="Users" onPress={() => go('users')} />}<Btn o t="Lock" onPress={onLock} /></Row>
     <T b style={{ marginTop: 14 }}>Recent bookings</T>
     {bk.length ? bk.slice(-3).reverse().map(b => <Card key={b.id} onPress={() => go('inv', b.id)}><Row><View style={{ flex: 1 }}><T b>{b.id} · {b.name}</T><T m>{b.car} · {show(b.from)} → {show(b.to)}</T></View><Pill ok={b.paid >= b.total} /></Row></Card>)
-      : <Card><T m>No bookings yet. Tap + to create the first one.</T></Card>}</>);
+      : <Card><T m>No bookings yet. Tap + to create the first one.</T></Card>}<Footer /></>);
 
   const list = () => cars.map(c => <Card key={c.id} onPress={() => go('det', c.id)}><Row><Pic c={c.color} /><View style={{ flex: 1 }}><T b>{c.name} {c.year}</T><T m>{R(c.rate)} / day</T></View><Pill ok={c.status === 'Available' ? true : undefined} />{c.status !== 'Available' && <T m>{c.status}</T>}</Row></Card>);
 
@@ -112,14 +116,14 @@ export default function App() {
     <Row style={{ marginTop: 8 }}>{b.total > b.paid && !b.returned ? <Btn t="Record balance received" style={{ flex: 1 }} onPress={async () => { try { await api.recordPayment(b.id, b.total - b.paid, b.method); await load(); } catch (x) { Alert.alert('Payment failed', x.message); } }} /> : b.returned && b.settlement && b.settlement.extraDue > 0 ? <T m style={{ flex: 1 }}>Extra due {R(b.settlement.extraDue)}</T> : <View style={{ flex: 1 }}><Pill ok /></View>}
       <Btn o t="Invoice" onPress={() => go('inv', b.id)} /></Row>{b.returned ? <T m style={{ marginTop: 8 }}>Vehicle returned</T> : !b.handedOver ? <Btn o t="Hand over vehicle" style={{ marginTop: 8 }} onPress={() => { setF(blank()); go('hand', b.id); }} /> : <Btn o t="Return vehicle" style={{ marginTop: 8 }} onPress={() => { setF({ ...blank(), odo: b.handedOver.odometer }); go('ret', b.id); }} />}</Card>) : <Card><T m>No bookings yet. Tap + to create the first one.</T></Card>;
 
-  const inv = () => { const b = bk.find(x => x.id === nav.sel), no = b.id.replace('AH', 'INV'), r = b.ret, st = b.settlement, done = b.returned && r && st, rem = done ? Math.max(0, b.total + r.late + r.damage + r.fuelCharge + r.other - b.paid - st.depositApplied) : b.total - b.paid;
+  const inv = () => { const b = bk.find(x => x.id === nav.sel), no = b.id.replace(/^(AH|BK)/, 'INV'), r = b.ret, st = b.settlement, done = b.returned && r && st, rem = done ? Math.max(0, b.total + r.late + r.damage + r.fuelCharge + r.other - b.paid - st.depositApplied) : b.total - b.paid;
     const LINES = [['Customer', b.name], ['CNIC', b.cnic], ['Vehicle', b.car + ' · ' + b.reg], ['Period', show(b.from) + ' to ' + show(b.to)], ['Rent (' + b.days + ' days)', R(b.total)], ['Security deposit', R(b.deposit)], ['Received', '- ' + R(b.paid)], ...(done ? [['Late charge', R(r.late)], ['Damage / fuel / other', R(r.damage + r.fuelCharge + r.other)], ['Taken from deposit', '- ' + R(st.depositApplied)], [st.refund > 0 ? 'Deposit refunded' : 'Extra to pay', R(st.refund > 0 ? st.refund : st.extraDue)]] : [])];
-    const msg = `Allah Hu Rent a Car\nInvoice ${no}\nCustomer: ${b.name}\nVehicle: ${b.car} (${b.reg})\nTotal: ${R(b.total)}\nReceived: ${R(b.paid)}\nRemaining: ${R(rem)}`;
-    return (<><Card><Text style={{ textAlign: 'center', color: P.g, fontSize: 22, fontWeight: '700' }}>{'Allah Hu\nRent a Car'}</Text><T b style={{ textAlign: 'center', marginTop: 8 }}>Rental Invoice</T><T m style={{ textAlign: 'center' }}>{no} · {show(b.date)}</T>
+    const msg = `${co.name}\nInvoice ${no}\nCustomer: ${b.name}\nVehicle: ${b.car} (${b.reg})\nTotal: ${R(b.total)}\nReceived: ${R(b.paid)}\nRemaining: ${R(rem)}`;
+    return (<><Card><Text style={{ textAlign: 'center', color: P.g, fontSize: 22, fontWeight: '700' }}>{co.name}</Text>{co.phone ? <T m style={{ textAlign: 'center' }}>{co.phone}</T> : null}<T b style={{ textAlign: 'center', marginTop: 8 }}>Rental Invoice</T><T m style={{ textAlign: 'center' }}>{no} · {show(b.date)}</T>
       {LINES.map(x =>
         <Row key={x[0]} style={{ justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderColor: P.l }}><T m>{x[0]}</T><T b>{x[1]}</T></Row>)}
       <Row style={{ justifyContent: 'space-between', marginTop: 10 }}><T>Remaining balance</T><T big>{R(rem)}</T></Row></Card>
-      <Btn t="Share invoice (text)" onPress={() => Share.share({ message: msg })} /><Btn o t="Save / share PDF" style={{ marginTop: 8 }} onPress={() => makePdf(b, no, LINES, rem)} /><T m style={{ marginTop: 8 }}>Pick WhatsApp in the share sheet and press send yourself.</T></>); };
+      <Btn t="Share invoice (text)" onPress={() => Share.share({ message: msg })} /><Btn o t="Save / share PDF" style={{ marginTop: 8 }} onPress={() => makePdf(co, b, no, LINES, rem)} /><T m style={{ marginTop: 8 }}>Pick WhatsApp in the share sheet and press send yourself.</T></>); };
 
   const rep = () => { const m = D(0).slice(0, 7), mo = bk.filter(b => b.date.startsWith(m)), by = {};
     bk.forEach(b => { by[b.car] = (by[b.car] || 0) + b.paid; });
@@ -159,20 +163,47 @@ export default function App() {
     <Card><Row style={{ justifyContent: 'space-between' }}><T m>Late charge</T><T b>{R(p.late)}</T></Row><Row style={{ justifyContent: 'space-between' }}><T m>Unpaid rent + charges</T><T b>{R(p.owed)}</T></Row><Row style={{ justifyContent: 'space-between' }}><T m>Deposit held</T><T b>{R(b.deposit)}</T></Row>
       <Row style={{ justifyContent: 'space-between', marginTop: 6 }}><T b>{p.extraDue > 0 ? 'Customer must pay' : 'Refund to customer'}</T><T big>{R(p.extraDue > 0 ? p.extraDue : p.refund)}</T></Row></Card>
     <Btn t="Confirm return" onPress={async () => { try { await api.returnVehicle(b.id, { odometer: f.odo, fuel: f.fuelS, damage: f.dmg, fuelCharge: f.fuelC, other: f.oth }); await load(); go('inv', b.id); } catch (x) { Alert.alert('Failed', x.message); } }} /></>); };
-  const bak = () => (<><Card><T b>Save a copy of your data</T><T m>Data lives only on this phone. If you delete the app or lose the phone it is gone. Send the backup to yourself (WhatsApp Saved Messages or email) often. Customer photos are NOT inside the backup text; they stay only on this phone.</T>
-    <Btn t="Create backup" style={{ marginTop: 10 }} onPress={async () => Share.share({ message: await api.exportAll() })} /></Card>
-    <Card><T b>Restore from a backup</T><T m>Paste the whole backup text here. This REPLACES all data on this phone.</T>
+  const bak = () => (<><Card><T b>Online backup</T><T m>Everything you save is kept on this phone and copied online automatically when there is internet. If the phone is reset or lost, install the app, log in, and all data comes back.</T>
+    <T style={{ marginTop: 8 }}>{syncLine}</T><T m>Last full sync: {ago(st.at)}</T>
+    <Btn t={st.state === 'syncing' ? 'Backing up...' : 'Back up now'} dis={st.state === 'syncing'} style={{ marginTop: 10 }} onPress={() => api.sync()} /></Card>
+    {owner && <><Card><T b>Extra copy as text (optional)</T><T m>Saves the data as text you can send to yourself. Photos are not included (they are in the online backup).</T>
+      <Btn o t="Create text copy" style={{ marginTop: 10 }} onPress={async () => Share.share({ message: await api.exportAll() })} /></Card>
+    <Card><T b>Restore from a text copy</T><T m>Paste the whole text here. This REPLACES the company data on all phones after the next backup.</T>
       <TextInput multiline value={tmp.text || ''} onChangeText={x => setTmp({ text: x })} style={{ minHeight: 100, borderWidth: 1.5, borderColor: P.l, borderRadius: 12, padding: 12, color: P.t, marginVertical: 8, textAlignVertical: 'top' }} />
-      <Btn o t="Restore" onPress={() => Alert.alert('Replace all data?', 'Everything on this phone will be replaced by the backup.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'destructive', onPress: async () => { try { await api.importAll(tmp.text || ''); setTmp({}); await load(); Alert.alert('Done', 'Backup restored.'); } catch (x) { Alert.alert('Not restored', x.message); } } }])} /></Card></>);
-  const V = { home, cars: list, det, book, pay, inv, rep, cust, cadd, vadd, hand, ret, bak }, tab = nav.v === 'det' ? 'cars' : ['inv', 'hand', 'ret'].includes(nav.v) ? 'pay' : nav.v;
-  const title = { home: 'Allah Hu Rent a Car', cars: t.cars, det: 'Vehicle', book: t.book, pay: t.pay, inv: 'Invoice', rep: 'Reports', cust: 'Customers', cadd: 'New customer', vadd: 'New vehicle', hand: 'Hand over vehicle', ret: 'Return vehicle', bak: 'Backup' }[nav.v];
-  const back = { det: 'cars', book: 'home', inv: 'pay', cust: 'home', cadd: nav.sel === 'book' ? 'book' : 'cust', vadd: 'home', hand: 'pay', ret: 'pay', bak: 'home' }[nav.v];
+      <Btn o t="Restore" onPress={() => Alert.alert('Replace all data?', 'All company data will be replaced by this copy.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'destructive', onPress: async () => { try { await api.importAll(tmp.text || ''); setTmp({}); await load(); Alert.alert('Done', 'Data restored.'); } catch (x) { Alert.alert('Not restored', x.message); } } }])} /></Card></>}
+    <Card><T b>Account</T><T m>{account.email}</T><T m>{co.name}{co.expires_at ? ' · subscription ends ' + show(co.expires_at) : ''}</T>
+      <Row style={{ marginTop: 10 }}><Btn o t="Lock" style={{ flex: 1 }} onPress={onLock} /><Btn o danger t="Log out" style={{ flex: 1 }} onPress={onLogout} /></Row></Card>
+    <Footer /></>);
+  const users = () => <Users account={account} />;
+  const V = { home, cars: list, det, book, pay, inv, rep, cust, cadd, vadd, hand, ret, bak, users }, tab = nav.v === 'det' ? 'cars' : ['inv', 'hand', 'ret'].includes(nav.v) ? 'pay' : nav.v;
+  const title = { home: co.name, cars: t.cars, det: 'Vehicle', book: t.book, pay: t.pay, inv: 'Invoice', rep: 'Reports', cust: 'Customers', cadd: 'New customer', vadd: 'New vehicle', hand: 'Hand over vehicle', ret: 'Return vehicle', bak: 'Backup & account', users: 'Users' }[nav.v];
+  const back = { det: 'cars', book: 'home', inv: 'pay', cust: 'home', cadd: nav.sel === 'book' ? 'book' : 'cust', vadd: 'home', hand: 'pay', ret: 'pay', bak: 'home', users: 'home' }[nav.v];
   const Tab = ({ k, i, l }) => <TouchableOpacity onPress={() => go(k)} style={{ flex: 1, alignItems: 'center', padding: 8 }}><Text style={{ fontSize: 18 }}>{i}</Text><Text style={{ fontSize: 12, color: tab === k ? P.g : P.m, fontWeight: '600' }}>{l}</Text></TouchableOpacity>;
   return (<View style={{ flex: 1, backgroundColor: P.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 44 }}>
     <Row style={{ padding: 14 }}>{back && <Btn o t="←" onPress={() => go(back)} />}<Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: P.g }}>{title}</Text><Btn o t={ur ? 'EN' : 'اردو'} onPress={() => setUr(!ur)} /></Row>
-    {busy ? <ActivityIndicator style={{ marginTop: 60 }} color={P.g} size="large" /> : <ScrollView contentContainerStyle={{ padding: 14, paddingTop: 0, paddingBottom: 110 }}>{V[nav.v]()}</ScrollView>}
+    {busy ? <ActivityIndicator style={{ marginTop: 60 }} color={P.g} size="large" /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, paddingTop: 0, paddingBottom: 110 }}>{V[nav.v]()}</ScrollView>}
     <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', backgroundColor: P.card, borderTopWidth: 1, borderColor: P.l, paddingBottom: 14 }}>
       <Tab k="home" i="🏠" l={t.home} /><Tab k="cars" i="🚗" l={t.cars} />
       <TouchableOpacity onPress={() => newBk()} style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: P.g, alignItems: 'center', justifyContent: 'center', marginTop: -22 }}><Text style={{ color: '#fff', fontSize: 28 }}>+</Text></TouchableOpacity>
       <Tab k="pay" i="💳" l={t.pay} /><Tab k="rep" i="📊" l="Reports" /></View></View>);
+}
+
+export default function App() {
+  applyTheme(useColorScheme() === 'dark');
+  const [account, setAccount] = useState(null), awayFrom = useRef(null);
+  const lockNow = async () => { api.useAccount(null); setAccount(null); await auth.lock(); };
+  useEffect(() => {
+    const s = AppState.addEventListener('change', x => {
+      if (x === 'background') { if (!awayFrom.current) awayFrom.current = Date.now(); }
+      else if (x === 'active') { const away = awayFrom.current ? Date.now() - awayFrom.current : 0; awayFrom.current = null;
+        if (away > LOCK_AFTER_MIN * 60000) lockNow(); else api.sync(); }
+    });
+    return () => s.remove();
+  }, []);
+  const unlocked = a => { api.useAccount(a.role === 'super' ? null : a); setAccount(a); };
+  const logout = () => Alert.alert('Log out?', 'Your login will be removed from this phone. To log in again you need the email, password and internet. Data stays on the phone and online.', [
+    { text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: async () => { const id = account.userId; await lockNow(); await auth.forget(id); } }]);
+  if (!account) return <View style={{ flex: 1, backgroundColor: P.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 44 }}><Login onUnlocked={unlocked} /></View>;
+  if (account.role === 'super') return <SuperAdmin account={account} onLock={lockNow} onLogout={logout} />;
+  return <Main key={account.userId} account={account} setAccount={a => { api.setAccount(a); setAccount(a); }} onLock={lockNow} onLogout={logout} />;
 }
