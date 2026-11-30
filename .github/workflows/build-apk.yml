@@ -21,8 +21,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
+      # The GitHub Ubuntu runner already has the Android SDK (ANDROID_HOME).
       - name: Install dependencies
         run: npm ci
 
