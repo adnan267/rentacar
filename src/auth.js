@@ -34,7 +34,7 @@ async function hashPin(userId, salt, pin) {
 async function profile(userId) {
   const [{ data: sa, error: e1 }, { data: m, error: e2 }] = await Promise.all([
     sb.from('super_admins').select('user_id,name').eq('user_id', userId).maybeSingle(),
-    sb.from('members').select('user_id,company_id,role,name,email,active,companies(id,name,phone,address,active,expires_at)').eq('user_id', userId).maybeSingle(),
+    sb.from('members').select('user_id,company_id,role,name,email,active,companies(id,name,phone,address,logo,active,expires_at)').eq('user_id', userId).maybeSingle(),
   ]);
   if (e1 || e2) throw e1 || e2;
   if (sa) return { role: 'super', name: sa.name, companyId: null, company: null };

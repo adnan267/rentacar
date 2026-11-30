@@ -8,7 +8,9 @@ Android app for rent-a-car businesses. Xeon Net gives the app to many companies;
   - *Xeon Net admin* creates companies with their owner login, blocks or unblocks companies, and sets the subscription end date.
   - *Owner* uses the app and creates, blocks or resets the passwords of staff logins.
   - *Staff* use the app (bookings, customers, cars, payments, handover, return, invoices, reports).
-- **Data:** everything is saved on the phone first, so the app works without internet. When there is internet, the changes (including customer CNIC photos) are copied to the online backup and to the other phones of the same company. If a phone is reset or lost, install the app, log in, and all data comes back. If two phones change the same record, the newest change is kept.
+- **Data:** everything is saved on the phone first, so the app works without internet. Only logins and the text records (bookings, payments, customers, cars) go online. When there is internet they are copied to the online backup and to the other phones of the same company. If a phone is reset, install the app and log in to get them back. If two phones change the same record, the newest change is kept.
+- **Pictures stay on the phone:** CNIC and customer photos are never uploaded, so they use no online space. They are lost if the phone is reset.
+- **Branding:** each company has its own name and logo (set by Xeon Net admin). They show in the app, on invoices and in the PDF.
 
 ## Files
 - `App.js`: main screens. `src/Login.js`: login and PIN. `src/Admin.js`: Xeon Net admin panel and owner staff screen.

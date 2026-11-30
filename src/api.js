@@ -1,15 +1,14 @@
 // ONE data layer for the whole app. Screens never touch storage or the server directly.
-// Data is kept on the phone (per company). Every change is also sent to the cloud when there is internet,
-// so a reset phone or a second phone of the same company gets everything back after login.
+// Data is kept on the phone (per company). The text records (cars, bookings, payments, customers) are also sent
+// to the cloud when there is internet, so a reset phone or a second phone of the same company gets them back.
+// Pictures (CNIC, customer photos) stay ONLY on the phone that took them; they are never uploaded.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as FileSystem from 'expo-file-system';
 import { lateCharge, computeSettlement } from './money';
 import { sb } from './supabase';
 import { ensureSession, Blocked } from './auth';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
+import { SUPABASE_URL } from './config';
 
 let CO = null, ACCOUNT = null;
-export const PHOTO_DIR = FileSystem.documentDirectory + 'photos/';
 const KIND = { car: 'cars', booking: 'bk', customer: 'customers' };
 const empty = () => ({ cars: [], bk: [], customers: [], dirty: {}, lastPull: null, lastSync: null });
 const key = co => 'rc_' + co;
@@ -66,7 +65,7 @@ export async function recordPayment(id, amount, method) {
 export async function addCustomer(c) {
   const n = await tx(d => {
     if (d.customers.some(x => x.cnic === c.cnic)) throw new Error('A customer with this CNIC already exists.');
-    const n = { id: 'C' + Date.now().toString(36).toUpperCase() + rnd(3), ...c, photoKeys: {} }; d.customers.push(n); mark(d, 'customer', n); return n;
+    const n = { id: 'C' + Date.now().toString(36).toUpperCase() + rnd(3), ...c }; d.customers.push(n); mark(d, 'customer', n); return n;
   });
   changed(); return n;
 }
@@ -121,41 +120,16 @@ export async function importAll(text) {
   const ok = x && (x.app === 'rentacar' || x.app === 'allah-hu') && Array.isArray(x.cars) && Array.isArray(x.bk) && x.cars.every(c => c.id && typeof c.rate === 'number') && x.bk.every(b => b.id && typeof b.total === 'number');
   if (!ok) throw new Error('This is not a valid backup.');
   await tx(d => {
-    d.cars = x.cars; d.bk = x.bk; d.customers = Array.isArray(x.customers) ? x.customers.map(c => ({ ...c, photos: localPhotos(c.photoKeys), photoKeys: c.photoKeys || {} })) : [];
+    const had = Object.fromEntries(d.customers.map(c => [c.id, c.photos]));
+    d.cars = x.cars; d.bk = x.bk; d.customers = Array.isArray(x.customers) ? x.customers.map(c => ({ ...c, photos: had[c.id] || {} })) : [];
     d.cars.forEach(c => mark(d, 'car', c)); d.bk.forEach(b => mark(d, 'booking', b)); d.customers.forEach(c => mark(d, 'customer', c));
   });
   changed();
 }
 
 // ---- cloud sync ----
-const localPhotos = keys => Object.fromEntries(Object.entries(keys || {}).map(([k, v]) => [k, PHOTO_DIR + String(v).split('/').pop()]));
 const toMs = s => new Date(String(s).replace(/(\.\d{3})\d+/, '$1')).getTime();
-const authHeaders = async () => { const { data } = await sb.auth.getSession(); return { Authorization: 'Bearer ' + data.session.access_token, apikey: SUPABASE_ANON_KEY }; };
 
-async function uploadPhotos(co) {
-  const d = await read(co), todo = [];
-  d.customers.forEach(c => Object.entries(c.photos || {}).forEach(([k, uri]) => { if (uri && !(c.photoKeys || {})[k]) todo.push({ id: c.id, k, uri }); }));
-  for (const t of todo) {
-    const info = await FileSystem.getInfoAsync(t.uri); if (!info.exists) continue;
-    const path = co + '/' + t.uri.split('/').pop();
-    const r = await FileSystem.uploadAsync(SUPABASE_URL + '/storage/v1/object/photos/' + path, t.uri, {
-      httpMethod: 'POST', uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      headers: { ...(await authHeaders()), 'Content-Type': 'image/jpeg', 'x-upsert': 'true' } });
-    if (r.status >= 300) throw new Error('Photo upload failed (' + r.status + ').');
-    await tx(d2 => { const c = d2.customers.find(x => x.id === t.id); if (c && c.photos && c.photos[t.k] === t.uri) { c.photoKeys = { ...(c.photoKeys || {}), [t.k]: path }; mark(d2, 'customer', c); } }, co);
-  }
-}
-async function downloadPhotos(co) {
-  const d = await read(co); let h = null;
-  await FileSystem.makeDirectoryAsync(PHOTO_DIR, { intermediates: true }).catch(() => {});
-  for (const c of d.customers) for (const path of Object.values(c.photoKeys || {})) {
-    const to = PHOTO_DIR + String(path).split('/').pop();
-    if ((await FileSystem.getInfoAsync(to)).exists) continue;
-    h = h || await authHeaders();
-    const r = await FileSystem.downloadAsync(SUPABASE_URL + '/storage/v1/object/authenticated/photos/' + path, to, { headers: h }).catch(() => null);
-    if (!r || r.status !== 200) await FileSystem.deleteAsync(to, { idempotent: true }).catch(() => {});
-  }
-}
 async function push(co) {
   const d = await read(co), rows = [], gone = [];
   Object.keys(d.dirty).forEach(k => { const i = k.indexOf(':'), kind = k.slice(0, i), id = k.slice(i + 1);
@@ -187,8 +161,8 @@ async function pull(co) {
       if (i >= 0 && (list[i]._u || 0) >= cu) continue; // the phone has the same or a newer version
       n++; delete d.dirty[row.kind + ':' + row.id];
       if (row.deleted) { if (i >= 0) list.splice(i, 1); continue; }
-      const rec = { ...row.data, _u: cu };
-      if (row.kind === 'customer') rec.photos = localPhotos(rec.photoKeys);
+      const { photos, photoKeys, ...data } = row.data, rec = { ...data, _u: cu };
+      if (row.kind === 'customer') rec.photos = (i >= 0 && list[i].photos) || {}; // pictures never come from the server
       if (i >= 0) list[i] = rec; else list.push(rec);
     }
     d.lastPull = maxAt; d.lastSync = new Date().toISOString(); return n;
@@ -205,10 +179,8 @@ async function doSync() {
     if (!a) return setStatus({ state: 'offline' });
     if (co !== CO) return;
     ACCOUNT = a; emit({ type: 'account', account: a });
-    await uploadPhotos(co);
     await push(co);
     const n = await pull(co);
-    await downloadPhotos(co).catch(() => {});
     setStatus({ state: 'ok', at: new Date().toISOString() });
     if (n) emit({ type: 'data' });
   } catch (e) {

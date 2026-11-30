@@ -36,6 +36,14 @@ const date = (v: unknown) => {
   return d;
 };
 
+const logo = (v: unknown) => {
+  if (v === null || v === undefined || v === '') return null;
+  const l = String(v);
+  if (!/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(l)) throw new Fail('The logo must be a JPEG or PNG picture.');
+  if (l.length > 300000) throw new Fail('The logo is too big.');
+  return l;
+};
+
 async function newUser(e: string, p: string, name: string) {
   const { data, error } = await sb.auth.admin.createUser({ email: e, password: p, email_confirm: true, user_metadata: { name } });
   if (error) throw new Fail(error.message.includes('already') ? 'This email already has an account.' : error.message);
@@ -91,7 +99,7 @@ Deno.serve(async (req) => {
         const ownerPass = password(body.owner_password);
         const { data: c, error } = await sb.from('companies').insert({
           name: text(body.name, 'company name'), phone: String(body.phone ?? '').trim() || null,
-          address: String(body.address ?? '').trim() || null, expires_at: date(body.expires_at),
+          address: String(body.address ?? '').trim() || null, expires_at: date(body.expires_at), logo: logo(body.logo),
         }).select().single();
         if (error) throw new Fail(error.message, 500);
         try {
@@ -109,6 +117,7 @@ Deno.serve(async (req) => {
         if ('name' in body) patch.name = text(body.name, 'company name');
         if ('phone' in body) patch.phone = String(body.phone ?? '').trim() || null;
         if ('address' in body) patch.address = String(body.address ?? '').trim() || null;
+        if ('logo' in body) patch.logo = logo(body.logo);
         const { data, error } = await sb.from('companies').update(patch).eq('id', String(body.id ?? '')).select().single();
         if (error) throw new Fail(error.message, 500);
         return json({ ok: true, company: data });

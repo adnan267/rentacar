@@ -5,6 +5,7 @@ import { sb, callAdmin } from './supabase';
 import { ensureSession } from './auth';
 import { P, Btn, Card, T, Row, Field, Err, Footer } from './ui';
 import { APP_NAME, DEVELOPER } from './config';
+import { Logo, pickLogo } from './logo';
 
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const addMonths = (from, n) => { const base = from && from > ymd(new Date()) ? new Date(from + 'T12:00:00') : new Date(); base.setMonth(base.getMonth() + n); return ymd(base); };
@@ -58,20 +59,22 @@ export function Users({ account }) {
 // Xeon Net admin
 export function SuperAdmin({ account, onLock, onLogout }) {
   const [cos, setCos] = useState(null), [members, setMembers] = useState([]), [view, setView] = useState('list'), [sel, setSel] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [q, setQ] = useState('');
-  const blank = { name: '', phone: '', address: '', expires_at: addMonths(null, 12), owner_name: '', owner_email: '', owner_password: '' };
-  const [f, setF] = useState(blank), [exp, setExp] = useState('');
+  const blank = { name: '', phone: '', address: '', logo: null, expires_at: addMonths(null, 12), owner_name: '', owner_email: '', owner_password: '' };
+  const [f, setF] = useState(blank), [exp, setExp] = useState(''), [ed, setEd] = useState(null);
   const reload = async () => { setErr(''); try { await online(account);
     const [c, m] = await Promise.all([sb.from('companies').select('*').order('created_at', { ascending: false }), sb.from('members').select('*').order('created_at')]);
     if (c.error || m.error) throw c.error || m.error; setCos(c.data); setMembers(m.data); } catch (e) { setErr(e.message); setCos(x => x || []); } };
   useEffect(() => { reload(); }, []);
-  const run = async (fn, ok) => { setErr(''); setBusy(true); try { await fn(); if (ok) Alert.alert('Done', ok); await reload(); } catch (e) { setErr(e.message); } setBusy(false); };
+  const run = async (fn, ok) => { setErr(''); setBusy(true); let good = false; try { await fn(); good = true; if (ok) Alert.alert('Done', ok); await reload(); } catch (e) { setErr(e.message); } setBusy(false); return good; };
   const upd = (patch, ok) => run(() => callAdmin('update_company', { id: sel, ...patch }), ok);
   const c = cos && cos.find(x => x.id === sel);
 
   const body = () => {
     if (!cos) return <ActivityIndicator style={{ marginTop: 40 }} color={P.g} />;
     if (view === 'new') return (<>
-      <Field label="Company name" value={f.name} onChange={x => setF({ ...f, name: x })} />
+      <Field label="Company name (shown in the app and on invoices)" value={f.name} onChange={x => setF({ ...f, name: x })} />
+      <T m style={{ marginTop: 12, marginBottom: 6 }}>Company logo</T>
+      <Row><Logo co={f} s={72} style={{ borderWidth: 1, borderColor: P.l }} /><Btn o t={f.logo ? 'Change logo' : 'Choose logo'} onPress={async () => { const l = await pickLogo(); if (l) setF({ ...f, logo: l }); }} />{f.logo ? <Btn o danger t="Remove" onPress={() => setF({ ...f, logo: null })} /> : null}</Row>
       <Field label="Phone" value={f.phone} onChange={x => setF({ ...f, phone: x })} />
       <Field label="Address" value={f.address} onChange={x => setF({ ...f, address: x })} />
       <Field label="Subscription ends (YYYY-MM-DD, empty = never)" value={f.expires_at} onChange={x => setF({ ...f, expires_at: x })} />
@@ -82,15 +85,23 @@ export function SuperAdmin({ account, onLock, onLogout }) {
       <Err e={err} />
       <Btn t={busy ? 'Saving...' : 'Create company'} dis={busy} style={{ marginTop: 14 }} onPress={() => run(async () => { await callAdmin('create_company', f); setF(blank); setView('list'); }, 'Company and owner login created.')} /></>);
     if (view === 'co' && c) return (<>
-      <Card><T b style={{ fontSize: 18 }}>{c.name}</T>{c.phone ? <T m>{c.phone}</T> : null}{c.address ? <T m>{c.address}</T> : null}
-        <T style={{ marginTop: 6 }}>Status: <T b>{coState(c)}</T></T><T m>Subscription ends: {c.expires_at || 'never'}</T></Card>
+      <Card><Row style={{ alignItems: 'flex-start' }}><Logo co={c} s={64} style={{ borderWidth: 1, borderColor: P.l }} /><View style={{ flex: 1 }}>
+        <T b style={{ fontSize: 18 }}>{c.name}</T>{c.phone ? <T m>{c.phone}</T> : null}{c.address ? <T m>{c.address}</T> : null}
+        <T style={{ marginTop: 6 }}>Status: <T b>{coState(c)}</T></T><T m>Subscription ends: {c.expires_at || 'never'}</T></View></Row>
+        {!ed ? <Btn o t="Edit name, logo, phone" style={{ marginTop: 10 }} onPress={() => setEd({ name: c.name, phone: c.phone || '', address: c.address || '', logo: c.logo || null })} /> : <>
+          <Field label="Company name" value={ed.name} onChange={x => setEd({ ...ed, name: x })} />
+          <T m style={{ marginTop: 12, marginBottom: 6 }}>Logo</T>
+          <Row><Logo co={ed} s={64} style={{ borderWidth: 1, borderColor: P.l }} /><Btn o t="Change" onPress={async () => { const l = await pickLogo(); if (l) setEd({ ...ed, logo: l }); }} />{ed.logo ? <Btn o danger t="Remove" onPress={() => setEd({ ...ed, logo: null })} /> : null}</Row>
+          <Field label="Phone" value={ed.phone} onChange={x => setEd({ ...ed, phone: x })} />
+          <Field label="Address" value={ed.address} onChange={x => setEd({ ...ed, address: x })} />
+          <Row style={{ marginTop: 10 }}><Btn o t="Cancel" onPress={() => setEd(null)} /><Btn t={busy ? 'Saving...' : 'Save'} dis={busy} style={{ flex: 1 }} onPress={() => upd(ed, 'Saved. Company phones show the new name and logo the next time they open online.').then(g => g && setEd(null))} /></Row></>}</Card>
       <Row style={{ flexWrap: 'wrap' }}>
         <Btn o danger={c.active} t={c.active ? 'Block company' : 'Unblock company'} dis={busy} onPress={() => upd({ active: !c.active }, c.active ? 'Company blocked. All its phones lock at their next online check.' : 'Company unblocked.')} />
         <Btn o t="+1 month" dis={busy} onPress={() => upd({ expires_at: addMonths(c.expires_at, 1) })} />
         <Btn o t="+1 year" dis={busy} onPress={() => upd({ expires_at: addMonths(c.expires_at, 12) })} />
         <Btn o t="No expiry" dis={busy} onPress={() => upd({ expires_at: null })} /></Row>
       <Field label="Set end date (YYYY-MM-DD)" value={exp} onChange={setExp} />
-      <Btn o t="Save date" dis={busy || !exp} style={{ marginTop: 8 }} onPress={() => upd({ expires_at: exp }).then(() => setExp(''))} />
+      <Btn o t="Save date" dis={busy || !exp} style={{ marginTop: 8 }} onPress={() => upd({ expires_at: exp }).then(g => g && setExp(''))} />
       <Err e={err} />
       <Members companyId={c.id} members={members} asSuper reload={reload} meId={account.userId} /></>);
     const l = cos.filter(x => x.name.toLowerCase().includes(q.toLowerCase()));
@@ -99,7 +110,7 @@ export function SuperAdmin({ account, onLock, onLogout }) {
       <Btn t="+ New company" onPress={() => { setErr(''); setF(blank); setView('new'); }} />
       {err ? <Card><Err e={err} /><Btn o t="Try again" style={{ marginTop: 8 }} onPress={reload} /></Card> : null}
       <Field label="Search" value={q} onChange={setQ} />
-      {l.map(x => <Card key={x.id} onPress={() => { setSel(x.id); setErr(''); setView('co'); }}><Row><View style={{ flex: 1 }}><T b>{x.name}</T><T m>{members.filter(m => m.company_id === x.id).length} user(s) · ends {x.expires_at || 'never'}</T></View><T b style={{ color: coState(x) === 'Active' ? P.g : '#b3261e' }}>{coState(x)}</T></Row></Card>)}
+      {l.map(x => <Card key={x.id} onPress={() => { setSel(x.id); setErr(''); setEd(null); setView('co'); }}><Row><Logo co={x} s={44} style={{ borderWidth: 1, borderColor: P.l }} /><View style={{ flex: 1 }}><T b>{x.name}</T><T m>{members.filter(m => m.company_id === x.id).length} user(s) · ends {x.expires_at || 'never'}</T></View><T b style={{ color: coState(x) === 'Active' ? P.g : '#b3261e' }}>{coState(x)}</T></Row></Card>)}
       {!l.length ? <Card><T m>No companies yet.</T></Card> : null}
       <Row style={{ marginTop: 14 }}><Btn o t="Lock" onPress={onLock} style={{ flex: 1 }} /><Btn o danger t="Log out" onPress={onLogout} style={{ flex: 1 }} /></Row></>);
   };

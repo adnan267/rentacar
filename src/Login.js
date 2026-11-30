@@ -3,6 +3,7 @@ import { View, Text, ScrollView, Alert, ActivityIndicator, TouchableOpacity } fr
 import * as auth from './auth';
 import { P, Btn, Card, T, Row, Field, Err, Footer } from './ui';
 import { APP_NAME, DEVELOPER } from './config';
+import { Logo } from './logo';
 
 const roleName = r => ({ super: DEVELOPER + ' admin', owner: 'Owner', staff: 'Staff' }[r] || r);
 
@@ -39,11 +40,11 @@ export default function Login({ onUnlocked }) {
     {mode === 'list' && <>
       <T b style={{ marginTop: 10 }}>Choose your account</T>
       {accs.map(a => <Card key={a.userId} onPress={() => { setSel(a); setErr(''); setF({ ...f, pin: '' }); setMode('pin'); }}>
-        <Row><View style={{ flex: 1 }}><T b>{a.name}</T><T m>{a.email}</T><T m>{roleName(a.role)}{a.company ? ' · ' + a.company.name : ''}</T></View><Text style={{ fontSize: 20 }}>🔒</Text></Row></Card>)}
+        <Row><Logo co={a.company || { name: DEVELOPER }} s={44} style={{ borderWidth: 1, borderColor: P.l }} /><View style={{ flex: 1 }}><T b>{a.name}</T><T m>{a.email}</T><T m>{roleName(a.role)}{a.company ? ' · ' + a.company.name : ''}</T></View><Text style={{ fontSize: 20 }}>🔒</Text></Row></Card>)}
       <Btn o t="+ Log in with another account" style={{ marginTop: 8 }} onPress={() => { setErr(''); setMode('login'); }} /></>}
 
     {mode === 'pin' && sel && <>
-      <Card><T b>{sel.name}</T><T m>{sel.email}</T>{sel.company ? <T m>{sel.company.name}</T> : null}</Card>
+      <Card><Row><Logo co={sel.company || { name: DEVELOPER }} s={56} style={{ borderWidth: 1, borderColor: P.l }} /><View style={{ flex: 1 }}><T b>{sel.name}</T><T m>{sel.email}</T>{sel.company ? <T m>{sel.company.name}</T> : null}</View></Row></Card>
       <Field label="PIN" value={f.pin} onChange={x => set('pin')(x.replace(/\D/g, '').slice(0, 6))} secure num />
       <Err e={err} />
       <Btn t={busy ? 'Checking...' : 'Open'} dis={busy || f.pin.length < 4} style={{ marginTop: 14 }} onPress={unlock} />
@@ -60,7 +61,7 @@ export default function Login({ onUnlocked }) {
       <T m style={{ marginTop: 10 }}>Your login is given by your company owner or {DEVELOPER}.</T></>}
 
     {mode === 'setpin' && pending && <>
-      <Card><T b>Welcome, {pending.account.name}</T><T m>{roleName(pending.account.role)}{pending.account.company ? ' · ' + pending.account.company.name : ''}</T></Card>
+      <Card>{pending.account.company ? <Logo co={pending.account.company} s={56} style={{ marginBottom: 6 }} /> : null}<T b>Welcome, {pending.account.name}</T><T m>{roleName(pending.account.role)}{pending.account.company ? ' · ' + pending.account.company.name : ''}</T></Card>
       <T m style={{ marginTop: 6 }}>Set a PIN for this phone. Next time the app opens with this PIN, even without internet.</T>
       <Field label="New PIN (4-6 digits)" value={f.pin} onChange={x => set('pin')(x.replace(/\D/g, '').slice(0, 6))} secure num />
       <Field label="Repeat PIN" value={f.pin2} onChange={x => set('pin2')(x.replace(/\D/g, '').slice(0, 6))} secure num />

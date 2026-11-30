@@ -11,6 +11,7 @@ import Login from './src/Login';
 import { SuperAdmin, Users } from './src/Admin';
 import { P, applyTheme, R, Btn, Card, T, Row, Pill, Pic, Footer } from './src/ui';
 import { DEVELOPER, LOCK_AFTER_MIN } from './src/config';
+import { Logo } from './src/logo';
 
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); // local date, not UTC
 const D = d => ymd(new Date(Date.now() + d * 864e5));
@@ -33,7 +34,7 @@ const pickPhoto = () => new Promise(resolve => Alert.alert('Add photo', 'Choose 
   { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) }], { cancelable: true, onDismiss: () => resolve(null) }));
 const makePdf = async (co, b, no, lines, rem) => { try {
   const row = x => `<tr><td style="padding:6px;border-bottom:1px solid #ddd;color:#555">${esc(x[0])}</td><td style="padding:6px;border-bottom:1px solid #ddd;text-align:right"><b>${esc(x[1])}</b></td></tr>`;
-  const html = `<html><body style="font-family:sans-serif;padding:24px"><h1 style="color:#0b4d2c;text-align:center;margin:0">${esc(co.name)}</h1>${co.phone || co.address ? `<p style="text-align:center;margin:4px 0;color:#555">${esc([co.address, co.phone].filter(Boolean).join(' · '))}</p>` : ''}<h3 style="text-align:center">Rental Invoice</h3><p style="text-align:center">${esc(no)} - ${esc(show(b.date))}</p><table style="width:100%;border-collapse:collapse">${lines.map(row).join('')}</table><h2 style="text-align:right">Remaining: ${esc(R(rem))}</h2><p style="text-align:center;color:#777">Thank you for choosing ${esc(co.name)}</p><p style="text-align:center;color:#aaa;font-size:10px">Software by ${esc(DEVELOPER)}</p></body></html>`;
+  const html = `<html><body style="font-family:sans-serif;padding:24px">${co.logo ? `<div style="text-align:center"><img src="${co.logo}" style="max-height:80px;max-width:160px"/></div>` : ''}<h1 style="color:#0b4d2c;text-align:center;margin:0">${esc(co.name)}</h1>${co.phone || co.address ? `<p style="text-align:center;margin:4px 0;color:#555">${esc([co.address, co.phone].filter(Boolean).join(' · '))}</p>` : ''}<h3 style="text-align:center">Rental Invoice</h3><p style="text-align:center">${esc(no)} - ${esc(show(b.date))}</p><table style="width:100%;border-collapse:collapse">${lines.map(row).join('')}</table><h2 style="text-align:right">Remaining: ${esc(R(rem))}</h2><p style="text-align:center;color:#777">Thank you for choosing ${esc(co.name)}</p><p style="text-align:center;color:#aaa;font-size:10px">Software by ${esc(DEVELOPER)}</p></body></html>`;
   const { uri } = await Print.printToFileAsync({ html }); await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
 } catch (x) { Alert.alert('PDF failed', x.message); } };
 
@@ -82,7 +83,7 @@ function Main({ account, setAccount, onLock, onLogout }) {
 
   const home = () => (<>
     <View style={{ backgroundColor: '#0f6b3a', borderRadius: 20, padding: 20 }}>
-      <Text style={{ color: '#fff', fontSize: 28, fontWeight: '700' }}>{co.name}</Text>
+      <Row><Logo co={co} s={56} /><Text style={{ color: '#fff', fontSize: 26, fontWeight: '700', flex: 1 }}>{co.name}</Text></Row>
       <Text style={{ color: '#d6efe0', marginVertical: 8 }}>{t.tag}</Text><Btn light t={t.book} onPress={() => newBk()} style={{ alignSelf: 'flex-start' }} />
       <Text style={{ color: '#d6efe0', marginTop: 10, fontSize: 12 }}>{account.name} ({owner ? 'Owner' : 'Staff'}) · {syncLine}</Text></View>
     <Row style={{ marginTop: 10 }}>{[['Vehicles', cars.length], ['Available', cars.filter(c => c.status === 'Available').length], ['Rented', cars.filter(c => c.status === 'Rented').length]].map(x =>
@@ -119,7 +120,7 @@ function Main({ account, setAccount, onLock, onLogout }) {
   const inv = () => { const b = bk.find(x => x.id === nav.sel), no = b.id.replace(/^(AH|BK)/, 'INV'), r = b.ret, st = b.settlement, done = b.returned && r && st, rem = done ? Math.max(0, b.total + r.late + r.damage + r.fuelCharge + r.other - b.paid - st.depositApplied) : b.total - b.paid;
     const LINES = [['Customer', b.name], ['CNIC', b.cnic], ['Vehicle', b.car + ' · ' + b.reg], ['Period', show(b.from) + ' to ' + show(b.to)], ['Rent (' + b.days + ' days)', R(b.total)], ['Security deposit', R(b.deposit)], ['Received', '- ' + R(b.paid)], ...(done ? [['Late charge', R(r.late)], ['Damage / fuel / other', R(r.damage + r.fuelCharge + r.other)], ['Taken from deposit', '- ' + R(st.depositApplied)], [st.refund > 0 ? 'Deposit refunded' : 'Extra to pay', R(st.refund > 0 ? st.refund : st.extraDue)]] : [])];
     const msg = `${co.name}\nInvoice ${no}\nCustomer: ${b.name}\nVehicle: ${b.car} (${b.reg})\nTotal: ${R(b.total)}\nReceived: ${R(b.paid)}\nRemaining: ${R(rem)}`;
-    return (<><Card><Text style={{ textAlign: 'center', color: P.g, fontSize: 22, fontWeight: '700' }}>{co.name}</Text>{co.phone ? <T m style={{ textAlign: 'center' }}>{co.phone}</T> : null}<T b style={{ textAlign: 'center', marginTop: 8 }}>Rental Invoice</T><T m style={{ textAlign: 'center' }}>{no} · {show(b.date)}</T>
+    return (<><Card>{co.logo ? <Logo co={co} s={64} style={{ alignSelf: 'center', marginBottom: 6 }} /> : null}<Text style={{ textAlign: 'center', color: P.g, fontSize: 22, fontWeight: '700' }}>{co.name}</Text>{co.phone ? <T m style={{ textAlign: 'center' }}>{co.phone}</T> : null}<T b style={{ textAlign: 'center', marginTop: 8 }}>Rental Invoice</T><T m style={{ textAlign: 'center' }}>{no} · {show(b.date)}</T>
       {LINES.map(x =>
         <Row key={x[0]} style={{ justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderColor: P.l }}><T m>{x[0]}</T><T b>{x[1]}</T></Row>)}
       <Row style={{ justifyContent: 'space-between', marginTop: 10 }}><T>Remaining balance</T><T big>{R(rem)}</T></Row></Card>
@@ -163,10 +164,10 @@ function Main({ account, setAccount, onLock, onLogout }) {
     <Card><Row style={{ justifyContent: 'space-between' }}><T m>Late charge</T><T b>{R(p.late)}</T></Row><Row style={{ justifyContent: 'space-between' }}><T m>Unpaid rent + charges</T><T b>{R(p.owed)}</T></Row><Row style={{ justifyContent: 'space-between' }}><T m>Deposit held</T><T b>{R(b.deposit)}</T></Row>
       <Row style={{ justifyContent: 'space-between', marginTop: 6 }}><T b>{p.extraDue > 0 ? 'Customer must pay' : 'Refund to customer'}</T><T big>{R(p.extraDue > 0 ? p.extraDue : p.refund)}</T></Row></Card>
     <Btn t="Confirm return" onPress={async () => { try { await api.returnVehicle(b.id, { odometer: f.odo, fuel: f.fuelS, damage: f.dmg, fuelCharge: f.fuelC, other: f.oth }); await load(); go('inv', b.id); } catch (x) { Alert.alert('Failed', x.message); } }} /></>); };
-  const bak = () => (<><Card><T b>Online backup</T><T m>Everything you save is kept on this phone and copied online automatically when there is internet. If the phone is reset or lost, install the app, log in, and all data comes back.</T>
+  const bak = () => (<><Card><T b>Online backup</T><T m>Everything is saved on this phone. Bookings, payments, customers and cars are also copied online automatically when there is internet. If the phone is reset or lost, install the app and log in to get them back.</T><T m style={{ marginTop: 6, color: '#b36b00' }}>CNIC and customer photos stay ONLY on this phone. They are not backed up online and are lost if the phone is reset.</T>
     <T style={{ marginTop: 8 }}>{syncLine}</T><T m>Last full sync: {ago(st.at)}</T>
     <Btn t={st.state === 'syncing' ? 'Backing up...' : 'Back up now'} dis={st.state === 'syncing'} style={{ marginTop: 10 }} onPress={() => api.sync()} /></Card>
-    {owner && <><Card><T b>Extra copy as text (optional)</T><T m>Saves the data as text you can send to yourself. Photos are not included (they are in the online backup).</T>
+    {owner && <><Card><T b>Extra copy as text (optional)</T><T m>Saves the data as text you can send to yourself. Photos are not included.</T>
       <Btn o t="Create text copy" style={{ marginTop: 10 }} onPress={async () => Share.share({ message: await api.exportAll() })} /></Card>
     <Card><T b>Restore from a text copy</T><T m>Paste the whole text here. This REPLACES the company data on all phones after the next backup.</T>
       <TextInput multiline value={tmp.text || ''} onChangeText={x => setTmp({ text: x })} style={{ minHeight: 100, borderWidth: 1.5, borderColor: P.l, borderRadius: 12, padding: 12, color: P.t, marginVertical: 8, textAlignVertical: 'top' }} />
