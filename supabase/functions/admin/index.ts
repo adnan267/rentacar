@@ -57,9 +57,21 @@ const addMonths = (from: string | null, n: number) => {
   return ymd(d);
 };
 
-async function newUser(e: string, p: string, name: string) {
-  const { data, error } = await sb.auth.admin.createUser({ email: e, password: p, email_confirm: true, user_metadata: { name } });
-  if (error) throw new Fail(error.message.includes('already') ? 'This email already has an account.' : error.message);
+// Mobile number login: the auth address is made from the number, so no SMS service is needed.
+const PHONE_DOMAIN = 'phone.xeonnet.site';
+const phone = (v: unknown) => {
+  let d = String(v ?? '').replace(/\D/g, '');
+  if (d.startsWith('0092')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('03')) d = '92' + d.slice(1);
+  if (d.length === 10 && d.startsWith('3')) d = '92' + d;
+  if (!/^923\d{9}$/.test(d)) throw new Fail('Enter a valid mobile number, like 0300-1234567.');
+  return { login: d + '@' + PHONE_DOMAIN, show: '0' + d.slice(2, 5) + '-' + d.slice(5) };
+};
+const optEmail = (v: unknown) => String(v ?? '').trim() ? email(v) : null;
+
+async function newUser(login: string, p: string, name: string) {
+  const { data, error } = await sb.auth.admin.createUser({ email: login, password: p, email_confirm: true, user_metadata: { name } });
+  if (error) throw new Fail(error.message.includes('already') ? 'This mobile number already has an account.' : error.message);
   return data.user.id;
 }
 
@@ -108,7 +120,8 @@ Deno.serve(async (req) => {
       case 'create_company': {
         if (!isSuper) throw new Fail('Only Xeon Net admin can add companies.', 403);
         const ownerName = text(body.owner_name, 'owner name');
-        const ownerEmail = email(body.owner_email);
+        const ownerPhone = phone(body.owner_phone);
+        const ownerEmail = optEmail(body.owner_email);
         const ownerPass = password(body.owner_password);
         const { data: c, error } = await sb.from('companies').insert({
           name: text(body.name, 'company name'), phone: String(body.phone ?? '').trim() || null,
@@ -116,9 +129,9 @@ Deno.serve(async (req) => {
         }).select().single();
         if (error) throw new Fail(error.message, 500);
         try {
-          const id = await newUser(ownerEmail, ownerPass, ownerName);
-          const { error: me2 } = await sb.from('members').insert({ user_id: id, company_id: c.id, role: 'owner', name: ownerName, email: ownerEmail });
-          if (me2) throw new Fail(me2.message, 500);
+          const id = await newUser(ownerPhone.login, ownerPass, ownerName);
+          const { error: me2 } = await sb.from('members').insert({ user_id: id, company_id: c.id, role: 'owner', name: ownerName, email: ownerEmail, phone: ownerPhone.show });
+          if (me2) { await sb.auth.admin.deleteUser(id); throw new Fail(me2.message, 500); }
         } catch (e) { await sb.from('companies').delete().eq('id', c.id); throw e; }
         return json({ ok: true, company: c });
       }
@@ -154,9 +167,9 @@ Deno.serve(async (req) => {
         const companyId = companyFor(body.company_id);
         const role = isSuper && body.role === 'owner' ? 'owner' : 'staff';
         const name = text(body.name, 'name');
-        const e = email(body.email);
-        const id = await newUser(e, password(body.password), name);
-        const { error } = await sb.from('members').insert({ user_id: id, company_id: companyId, role, name, email: e });
+        const ph = phone(body.phone), e = optEmail(body.email);
+        const id = await newUser(ph.login, password(body.password), name);
+        const { error } = await sb.from('members').insert({ user_id: id, company_id: companyId, role, name, email: e, phone: ph.show });
         if (error) { await sb.auth.admin.deleteUser(id); throw new Fail(error.message, 500); }
         return json({ ok: true });
       }
@@ -166,6 +179,14 @@ Deno.serve(async (req) => {
         await sb.from('members').update({ active }).eq('user_id', t.user_id);
         // A blocked user also loses their login token, so the phone locks at its next online check.
         await sb.auth.admin.updateUserById(t.user_id, { ban_duration: active ? 'none' : '876000h' });
+        return json({ ok: true });
+      }
+      case 'set_phone': { // switch a user's login to a mobile number
+        const t = await targetMember(body.user_id);
+        const ph = phone(body.phone);
+        const { error } = await sb.auth.admin.updateUserById(t.user_id, { email: ph.login, email_confirm: true });
+        if (error) throw new Fail(error.message.includes('already') ? 'This mobile number already has an account.' : error.message);
+        await sb.from('members').update({ phone: ph.show }).eq('user_id', t.user_id);
         return json({ ok: true });
       }
       case 'reset_password': {

@@ -10,14 +10,14 @@ const APP_ICON = require('../assets/icon.png');
 
 export default function Login({ onUnlocked }) {
   const [accs, setAccs] = useState(null), [mode, setMode] = useState('list'), [sel, setSel] = useState(null);
-  const [f, setF] = useState({ email: '', password: '' }), [pin, setPin] = useState(''), [first, setFirst] = useState(null);
+  const [f, setF] = useState({ email: '', password: '' }), [useMail, setUseMail] = useState(false), [pin, setPin] = useState(''), [first, setFirst] = useState(null);
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [pending, setPending] = useState(null);
   const reload = async () => { const l = await auth.listAccounts(); setAccs(l); if (!l.length) setMode('login'); };
   useEffect(() => { reload(); }, []);
   const run = async fn => { setErr(''); setBusy(true); try { await fn(); } catch (e) { setErr(e.message); setPin(''); if (e instanceof auth.Blocked) { await reload(); setMode('login'); } } setBusy(false); };
 
   const login = () => run(async () => {
-    if (!f.email.trim() || !f.password) throw new Error('Enter your email and password.');
+    if (!f.email.trim() || !f.password) throw new Error(useMail ? 'Enter your email and password.' : 'Enter your mobile number and password.');
     const p = await auth.loginOnline(f.email, f.password); setPending(p); setF({ ...f, password: '' }); setPin(''); setFirst(null); setMode('setpin');
   });
   const pinEntered = v => {
@@ -67,11 +67,13 @@ export default function Login({ onUnlocked }) {
     {mode === 'login' && <Card>
       <Row><Icon n="shield-account" s={26} /><T b style={{ fontSize: 17 }}>Log in</T></Row>
       <T m style={{ marginTop: 4 }}>Internet is needed for the first login.</T>
-      <Field label="Email" value={f.email} onChange={x => setF({ ...f, email: x })} auto="email" ph="name@example.com" />
+      {useMail ? <Field label="Email" value={f.email} onChange={x => setF({ ...f, email: x })} auto="email" ph="name@example.com" />
+        : <Field label="Mobile number" value={f.email} onChange={x => setF({ ...f, email: x.replace(/[^\d+\- ]/g, '') })} auto="phone" ph="0300-1234567" />}
       <Field label="Password" value={f.password} onChange={x => setF({ ...f, password: x })} secure />
       <Err e={err} />
       <Btn t={busy ? 'Logging in...' : 'Log in'} dis={busy} style={{ marginTop: 14 }} onPress={login} />
+      <TouchableOpacity onPress={() => { setUseMail(!useMail); setF({ ...f, email: '' }); setErr(''); }} style={{ marginTop: 12 }}><T m style={{ color: RED, textAlign: 'center' }}>{useMail ? 'Log in with mobile number' : 'Log in with email instead (optional)'}</T></TouchableOpacity>
       {accs.length ? <Btn o t="Back" style={{ marginTop: 8 }} onPress={() => { setErr(''); setMode('list'); }} /> : null}
-      <T m style={{ marginTop: 10 }}>Your login is given by your company owner or {DEVELOPER}.</T></Card>}
+      <T m style={{ marginTop: 10 }}>Your mobile number and password are given by your company owner or {DEVELOPER}.</T></Card>}
     {devCard}<Footer /></ScrollView></View>);
 }

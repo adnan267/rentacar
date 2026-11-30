@@ -45,30 +45,34 @@ export function ChangePassword({ account }) {
 
 // List of users of one company with add / block / reset password.
 function Members({ companyId, members, asSuper, reload, meId }) {
-  const [f, setF] = useState({ name: '', email: '', password: '', role: 'staff' }), [pw, setPw] = useState({}), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [open, setOpen] = useState(false);
+  const [f, setF] = useState({ name: '', phone: '', email: '', password: '', role: 'staff' }), [pw, setPw] = useState({}), [ph, setPh] = useState({}), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [open, setOpen] = useState(false);
   const run = async (fn, ok) => { setErr(''); setBusy(true); try { await fn(); if (ok) Alert.alert('Done', ok); await reload(); } catch (e) { setErr(e.message); } setBusy(false); };
   const list = members.filter(m => m.company_id === companyId);
   return (<>
     <Section t={'Users (' + list.length + ')'} />
     {list.map(m => <Card key={m.user_id}>
       <Row><View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: P.sel, alignItems: 'center', justifyContent: 'center' }}><Icon n={m.role === 'owner' ? 'account-tie' : 'account'} /></View>
-        <View style={{ flex: 1 }}><T b>{m.name}{m.user_id === meId ? ' (you)' : ''}</T><T m>{m.email}</T></View><Pill ok={m.active} t={(m.role === 'owner' ? 'Owner' : 'Staff') + (m.active ? '' : ' · Blocked')} /></Row>
+        <View style={{ flex: 1 }}><T b>{m.name}{m.user_id === meId ? ' (you)' : ''}</T><T m>{m.phone || 'No mobile login'}</T>{m.email ? <T m>{m.email}</T> : null}</View><Pill ok={m.active} t={(m.role === 'owner' ? 'Owner' : 'Staff') + (m.active ? '' : ' · Blocked')} /></Row>
       {m.user_id !== meId && (asSuper || m.role === 'staff') ? <>
         <Row style={{ marginTop: 8, flexWrap: 'wrap' }}>
           <Btn o danger={m.active} icon={m.active ? 'account-cancel' : 'account-check'} t={m.active ? 'Block' : 'Unblock'} dis={busy} onPress={() => run(() => callAdmin('set_user_active', { user_id: m.user_id, active: !m.active }), m.active ? m.name + ' is blocked. Their phone locks at the next online check.' : m.name + ' can log in again.')} />
-          <Btn o icon="key-variant" t="Reset password" dis={busy} onPress={() => setPw({ ...pw, [m.user_id]: pw[m.user_id] === undefined ? '' : undefined })} /></Row>
+          <Btn o icon="key-variant" t="Reset password" dis={busy} onPress={() => setPw({ ...pw, [m.user_id]: pw[m.user_id] === undefined ? '' : undefined })} />
+          <Btn o icon="cellphone-key" t={m.phone ? 'Change mobile' : 'Set mobile login'} dis={busy} onPress={() => setPh({ ...ph, [m.user_id]: ph[m.user_id] === undefined ? (m.phone || '') : undefined })} /></Row>
+        {ph[m.user_id] !== undefined && <><Field label="Mobile number (used to log in)" value={ph[m.user_id]} onChange={x => setPh({ ...ph, [m.user_id]: x })} auto="phone" ph="0300-1234567" />
+          <Btn t="Save mobile" dis={busy} style={{ marginTop: 8 }} onPress={() => run(async () => { await callAdmin('set_phone', { user_id: m.user_id, phone: ph[m.user_id] }); setPh({ ...ph, [m.user_id]: undefined }); }, m.name + ' now logs in with this mobile number and the same password.')} /></>}
         {pw[m.user_id] !== undefined && <><Field label="New password (min 8)" value={pw[m.user_id]} onChange={x => setPw({ ...pw, [m.user_id]: x })} secure />
           <Btn t="Save password" dis={busy} style={{ marginTop: 8 }} onPress={() => run(async () => { await callAdmin('reset_password', { user_id: m.user_id, password: pw[m.user_id] }); setPw({ ...pw, [m.user_id]: undefined }); }, 'Password changed. Tell the user the new password.')} /></>}
       </> : null}</Card>)}
     {!open ? <Btn o icon="account-plus" t="Add user" style={{ marginTop: 6 }} onPress={() => setOpen(true)} /> : <Card>
       <T b>New user</T>
       <Field label="Name" value={f.name} onChange={x => setF({ ...f, name: x })} />
-      <Field label="Email (used to log in)" value={f.email} onChange={x => setF({ ...f, email: x })} auto="email" />
+      <Field label="Mobile number (used to log in)" value={f.phone} onChange={x => setF({ ...f, phone: x })} auto="phone" ph="0300-1234567" />
+      <Field label="Email (optional)" value={f.email} onChange={x => setF({ ...f, email: x })} auto="email" />
       <Field label="Password (min 8)" value={f.password} onChange={x => setF({ ...f, password: x })} secure />
       {asSuper && <Row style={{ marginTop: 10 }}>{['staff', 'owner'].map(r => chip(r === 'owner' ? 'Owner' : 'Staff', f.role === r, () => setF({ ...f, role: r })))}</Row>}
       <Err e={err} />
       <Row style={{ marginTop: 10 }}><Btn o t="Cancel" onPress={() => { setOpen(false); setErr(''); }} />
-        <Btn t={busy ? 'Saving...' : 'Create user'} dis={busy} style={{ flex: 1 }} onPress={() => run(async () => { await callAdmin('create_user', { ...f, company_id: companyId }); setF({ name: '', email: '', password: '', role: 'staff' }); setOpen(false); }, 'User created. Give them the email and password.')} /></Row></Card>}
+        <Btn t={busy ? 'Saving...' : 'Create user'} dis={busy} style={{ flex: 1 }} onPress={() => run(async () => { await callAdmin('create_user', { ...f, company_id: companyId }); setF({ name: '', phone: '', email: '', password: '', role: 'staff' }); setOpen(false); }, 'User created. Give them the mobile number and password.')} /></Row></Card>}
     {!open && err ? <Err e={err} /> : null}</>);
 }
 
@@ -87,7 +91,7 @@ export function Users({ account }) {
 export function SuperAdmin({ account, onLock, onLogout }) {
   const [cos, setCos] = useState(null), [members, setMembers] = useState([]), [pays, setPays] = useState([]), [use, setUse] = useState({ db_bytes: 0, companies: [] });
   const [view, setView] = useState('dash'), [sel, setSel] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [q, setQ] = useState('');
-  const blank = { name: '', phone: '', address: '', logo: null, fee: 0, expires_at: addMonths(null, 1), owner_name: '', owner_email: '', owner_password: '' };
+  const blank = { name: '', phone: '', address: '', logo: null, fee: 0, expires_at: addMonths(null, 1), owner_name: '', owner_phone: '', owner_email: '', owner_password: '' };
   const [f, setF] = useState(blank), [exp, setExp] = useState(''), [ed, setEd] = useState(null), [pf, setPf] = useState(null);
   const reload = async () => { setErr(''); try { await online(account);
     const [c, m, p, u] = await Promise.all([sb.from('companies').select('*').order('created_at', { ascending: false }), sb.from('members').select('*').order('created_at'),
@@ -149,10 +153,11 @@ export function SuperAdmin({ account, onLock, onLogout }) {
     <Field label="Subscription ends (YYYY-MM-DD, empty = never)" value={f.expires_at} onChange={x => setF({ ...f, expires_at: x })} />
     <Section t="Owner login" />
     <Field label="Owner name" value={f.owner_name} onChange={x => setF({ ...f, owner_name: x })} />
-    <Field label="Owner email" value={f.owner_email} onChange={x => setF({ ...f, owner_email: x })} auto="email" />
+    <Field label="Owner mobile number (used to log in)" value={f.owner_phone} onChange={x => setF({ ...f, owner_phone: x })} auto="phone" ph="0300-1234567" />
+    <Field label="Owner email (optional)" value={f.owner_email} onChange={x => setF({ ...f, owner_email: x })} auto="email" />
     <Field label="Owner password (min 8)" value={f.owner_password} onChange={x => setF({ ...f, owner_password: x })} secure />
     <Err e={err} />
-    <Btn icon="check" t={busy ? 'Saving...' : 'Create company'} dis={busy} style={{ marginTop: 14 }} onPress={() => run(async () => { await callAdmin('create_company', f); setF(blank); setView('list'); }, 'Company and owner login created.')} /></Card>);
+    <Btn icon="check" t={busy ? 'Saving...' : 'Create company'} dis={busy} style={{ marginTop: 14 }} onPress={() => run(async () => { await callAdmin('create_company', f); setF(blank); setView('list'); }, 'Company created. The owner logs in with the mobile number and password.')} /></Card>);
 
   const company = () => { if (!c) return <Card><T m>Company not found.</T></Card>; const u = usageOf(c.id), cp = paidBy(c.id), st = coState(c); return (<>
     <Card><Row style={{ alignItems: 'flex-start' }}><Logo co={c} s={64} style={{ borderWidth: 1, borderColor: P.l }} /><View style={{ flex: 1 }}>

@@ -3,7 +3,7 @@
 Android app for rent-a-car businesses. Xeon Net gives the app to many companies; each company has its own logins and its own data.
 
 ## How it works
-- **Logins:** the first login on a phone needs the internet (email + password). Then the user sets a 4–6 digit PIN and the app opens offline with the PIN. The login is checked online at least every 7 days. A blocked user, a blocked company or an expired subscription locks the app at the next online check. The app locks again after 5 minutes in the background. After 5 wrong PINs the full login is needed again.
+- **Logins:** users log in with their mobile number and password (email is optional; the Xeon Net admin can still use email). The first login on a phone needs the internet. Then the user sets a 4–6 digit PIN and the app opens offline with the PIN. The login is checked online at least every 7 days. A blocked user, a blocked company or an expired subscription locks the app at the next online check. The app locks again after 5 minutes in the background. After 5 wrong PINs the full login is needed again.
 - **Roles:**
   - *Xeon Net admin* creates companies with their owner login, blocks or unblocks companies, and sets the subscription end date.
   - *Owner* uses the app and creates, blocks or resets the passwords of staff logins.
