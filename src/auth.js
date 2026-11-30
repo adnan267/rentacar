@@ -67,7 +67,7 @@ export async function setPin(pending, pin) {
   await SecureStore.setItemAsync(pinKey(a.userId), await hashPin(a.userId, salt, pin));
   await SecureStore.setItemAsync(rtKey(a.userId), pending.refreshToken);
   current = a.userId;
-  return upsertAccount({ ...a, salt, tries: 0 });
+  return upsertAccount({ ...a, salt, tries: 0, pinLen: pin.length });
 }
 
 // Remove the login from this phone (the company data stays on the phone for other users).

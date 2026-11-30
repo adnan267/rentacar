@@ -4,13 +4,17 @@
     "slug": "rent-a-car-manager",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "android": {
       "package": "com.xeonnet.rentacar",
       "versionCode": 1,
       "permissions": [
         "android.permission.CAMERA"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#C62828"
+      }
     },
     "ios": {
       "bundleIdentifier": "com.xeonnet.rentacar"
@@ -35,7 +39,20 @@
           "savePhotosPermission": "Allow the app to save car videos to your gallery.",
           "isAccessMediaLocationEnabled": false
         }
-      ]
-    ]
+      ],
+      "expo-font"
+    ],
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#C62828"
+    },
+    "androidStatusBar": {
+      "backgroundColor": "#B71C1C",
+      "barStyle": "light-content",
+      "translucent": false
+    },
+    "primaryColor": "#C62828"
   }
 }

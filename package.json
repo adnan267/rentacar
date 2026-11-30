@@ -8,6 +8,7 @@
     "ios": "expo run:ios"
   },
   "dependencies": {
+    "@expo/vector-icons": "~14.0.4",
     "@react-native-async-storage/async-storage": "1.23.1",
     "@react-native-community/datetimepicker": "8.2.0",
     "@supabase/supabase-js": "^2.119.2",
@@ -15,6 +16,7 @@
     "expo-asset": "~11.0.5",
     "expo-crypto": "~14.0.2",
     "expo-file-system": "~18.0.12",
+    "expo-font": "~13.0.4",
     "expo-image-manipulator": "~13.0.6",
     "expo-image-picker": "~16.0.6",
     "expo-media-library": "~17.0.6",

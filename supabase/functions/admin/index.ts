@@ -44,6 +44,19 @@ const logo = (v: unknown) => {
   return l;
 };
 
+const money = (v: unknown, label: string, min = 0) => {
+  const n = Math.round(Number(v ?? 0));
+  if (!Number.isFinite(n) || n < min) throw new Fail(`Enter a valid ${label}.`);
+  return n;
+};
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const addMonths = (from: string | null, n: number) => {
+  const today = ymd(new Date());
+  const d = new Date((from && from > today ? from : today) + 'T12:00:00Z');
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return ymd(d);
+};
+
 async function newUser(e: string, p: string, name: string) {
   const { data, error } = await sb.auth.admin.createUser({ email: e, password: p, email_confirm: true, user_metadata: { name } });
   if (error) throw new Fail(error.message.includes('already') ? 'This email already has an account.' : error.message);
@@ -99,7 +112,7 @@ Deno.serve(async (req) => {
         const ownerPass = password(body.owner_password);
         const { data: c, error } = await sb.from('companies').insert({
           name: text(body.name, 'company name'), phone: String(body.phone ?? '').trim() || null,
-          address: String(body.address ?? '').trim() || null, expires_at: date(body.expires_at), logo: logo(body.logo),
+          address: String(body.address ?? '').trim() || null, expires_at: date(body.expires_at), logo: logo(body.logo), fee: money(body.fee, 'monthly fee'),
         }).select().single();
         if (error) throw new Fail(error.message, 500);
         try {
@@ -118,9 +131,24 @@ Deno.serve(async (req) => {
         if ('phone' in body) patch.phone = String(body.phone ?? '').trim() || null;
         if ('address' in body) patch.address = String(body.address ?? '').trim() || null;
         if ('logo' in body) patch.logo = logo(body.logo);
+        if ('fee' in body) patch.fee = money(body.fee, 'monthly fee');
         const { data, error } = await sb.from('companies').update(patch).eq('id', String(body.id ?? '')).select().single();
         if (error) throw new Fail(error.message, 500);
         return json({ ok: true, company: data });
+      }
+      case 'add_payment': {
+        if (!isSuper) throw new Fail('Only Xeon Net admin can record payments.', 403);
+        const id = text(body.company_id, 'company');
+        const months = Math.round(Number(body.months ?? 0));
+        if (!(months >= 0 && months <= 60)) throw new Fail('Months must be 0 to 60.');
+        const { data: c } = await sb.from('companies').select('id,expires_at').eq('id', id).maybeSingle();
+        if (!c) throw new Fail('Company not found.', 404);
+        const { error } = await sb.from('subscription_payments').insert({ company_id: id, amount: money(body.amount, 'amount', 1), months,
+          paid_on: date(body.paid_on) ?? ymd(new Date()), method: String(body.method ?? '').trim() || null, note: String(body.note ?? '').trim() || null, created_by: me });
+        if (error) throw new Fail(error.message, 500);
+        let expires_at = c.expires_at;
+        if (months > 0) { expires_at = addMonths(c.expires_at, months); await sb.from('companies').update({ expires_at }).eq('id', id); }
+        return json({ ok: true, expires_at });
       }
       case 'create_user': {
         const companyId = companyFor(body.company_id);
@@ -143,6 +171,14 @@ Deno.serve(async (req) => {
       case 'reset_password': {
         const t = await targetMember(body.user_id);
         const { error } = await sb.auth.admin.updateUserById(t.user_id, { password: password(body.password) });
+        if (error) throw new Fail(error.message, 500);
+        return json({ ok: true });
+      }
+      case 'change_password': { // anyone, for their own login; the current password must be right
+        const check = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { error: wrong } = await check.auth.signInWithPassword({ email: u.user.email!, password: String(body.current ?? '') });
+        if (wrong) throw new Fail('The current password is wrong.');
+        const { error } = await sb.auth.admin.updateUserById(me, { password: password(body.password) });
         if (error) throw new Fail(error.message, 500);
         return json({ ok: true });
       }

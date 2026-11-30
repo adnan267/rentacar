@@ -46,15 +46,26 @@ export const pendingCount = async () => Object.keys((await read()).dirty).length
 export const lastSync = async () => (await read()).lastSync;
 
 // ---- writes ----
-export async function createBooking(p) { // p: {name,cnic,mobile,vehicleId,from,to,deposit,advance,method}
+export const normReg = r => String(r || '').toUpperCase().replace(/\s+/g, '');
+// One step: the customer and the car are typed in the booking. A known CNIC / registration updates the
+// saved customer / car; a new one is saved automatically.
+// p: { customer: {name,cnic,mobile,address,photos}, vehicle: {name,reg,year,rate}, from, to, deposit, advance, method }
+export async function createBooking(p) {
   const b = await tx(d => {
-    const c = d.cars.find(x => x.id === p.vehicleId);
-    if (!c || c.status !== 'Available') throw new Error('Vehicle is not available.');
+    const pc = p.customer, pv = p.vehicle;
+    let cu = d.customers.find(x => x.cnic === pc.cnic);
+    if (cu) Object.assign(cu, { name: pc.name, mobile: pc.mobile, address: pc.address || cu.address || '', photos: { ...(cu.photos || {}), ...(pc.photos || {}) } });
+    else { cu = { id: 'C' + Date.now().toString(36).toUpperCase() + rnd(3), name: pc.name, cnic: pc.cnic, mobile: pc.mobile, address: pc.address || '', photos: pc.photos || {} }; d.customers.push(cu); }
+    const reg = normReg(pv.reg);
+    let c = d.cars.find(x => normReg(x.reg) === reg);
+    if (c && c.status !== 'Available') throw new Error(c.name + ' (' + c.reg + ') is ' + (c.status === 'Rented' ? 'already on rent.' : 'in maintenance.'));
+    if (c) Object.assign(c, { name: pv.name || c.name, year: pv.year || c.year, rate: pv.rate || c.rate });
+    else { c = { id: 'V' + Date.now().toString(36).toUpperCase() + rnd(3), name: pv.name, reg, year: pv.year || null, rate: pv.rate, seats: 4, color: '#d7dde0', trans: 'Manual', fuel: 'Petrol', status: 'Available' }; d.cars.push(c); }
     const n = days(p.from, p.to);
-    const b = { id: 'BK-' + yymmdd() + '-' + rnd(4), created: Date.now(), by: ACCOUNT && ACCOUNT.name, name: p.name, cnic: p.cnic, mobile: p.mobile,
-      vehicleId: c.id, car: c.name, reg: c.reg, rate: c.rate, days: n, total: c.rate * n, from: p.from, to: p.to,
+    const b = { id: 'BK-' + yymmdd() + '-' + rnd(4), created: Date.now(), by: ACCOUNT && ACCOUNT.name, customerId: cu.id, name: cu.name, cnic: cu.cnic, mobile: cu.mobile,
+      vehicleId: c.id, car: c.name, reg: c.reg, model: c.year, rate: c.rate, days: n, total: c.rate * n, from: p.from, to: p.to,
       deposit: p.deposit, paid: p.advance, method: p.method, returned: false, date: new Date().toISOString().slice(0, 10) };
-    c.status = 'Rented'; mark(d, 'car', c); d.bk.push(b); mark(d, 'booking', b); return b;
+    c.status = 'Rented'; mark(d, 'car', c); mark(d, 'customer', cu); d.bk.push(b); mark(d, 'booking', b); return b;
   });
   changed(); return b;
 }

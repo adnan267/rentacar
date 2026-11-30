@@ -1,6 +1,7 @@
 // App settings. Change the name here (also "name" in app.json).
 export const APP_NAME = 'Rent A Car Manager';
 export const DEVELOPER = 'Xeon Net';
+export const DEVELOPER_SITE = 'https://xeonnet.site';
 export const SUPPORT = 'Contact Xeon Net for help.';
 
 // Supabase project (Xeon Net). The anon key is public by design; security comes from the database rules.

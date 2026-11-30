@@ -1,4 +1,4 @@
-# Rent A Car Manager — developed by Xeon Net
+# Rent A Car Manager — developed by Xeon Net (xeonnet.site)
 
 Android app for rent-a-car businesses. Xeon Net gives the app to many companies; each company has its own logins and its own data.
 
@@ -12,6 +12,10 @@ Android app for rent-a-car businesses. Xeon Net gives the app to many companies;
 - **Pictures stay on the phone:** CNIC and customer photos are never uploaded, so they use no online space. They are lost if the phone is reset.
 - **Car videos:** record (or choose) a video of the car at handover, at return, or any time from the vehicle page. Videos are saved only on the phone, never uploaded. Each video has a "Save in gallery" button to keep a copy in the phone gallery.
 - **Branding:** each company has its own name and logo (set by Xeon Net admin). They show in the app, on invoices and in the PDF.
+
+- **Bookings in one go:** the customer (CNIC, name, mobile, photos) and the car (number, name, model, rent) are typed in the booking. A known CNIC or car number fills the details; new ones are saved automatically.
+- **Look:** light red-and-white theme, home screen tiles, bank-style PIN pad, car app icon.
+- **Xeon Net admin dashboard:** monthly income from subscriptions, payments received (last 6 months), companies to collect from, online data use per company, and recording subscription payments (which extend the end date).
 
 ## Files
 - `App.js`: main screens. `src/Login.js`: login and PIN. `src/Admin.js`: Xeon Net admin panel and owner staff screen.

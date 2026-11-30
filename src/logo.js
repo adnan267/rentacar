@@ -21,5 +21,5 @@ export const Logo = ({ co, s = 48, style }) => {
   const box = { width: s, height: s, borderRadius: s * 0.22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' };
   if (co && co.logo) return <View style={[box, style]}><Image source={{ uri: co.logo }} style={{ width: s * 0.92, height: s * 0.92 }} resizeMode="contain" /></View>;
   const ini = String((co && co.name) || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-  return <View style={[box, { backgroundColor: '#d6efe0' }, style]}><Text style={{ color: '#0b4d2c', fontWeight: '800', fontSize: s * 0.38 }}>{ini}</Text></View>;
+  return <View style={[box, { backgroundColor: '#FDECEC' }, style]}><Text style={{ color: '#C62828', fontWeight: '800', fontSize: s * 0.38 }}>{ini}</Text></View>;
 };

@@ -59,6 +59,13 @@ export const addVideo = meta => new Promise(resolve => {
     { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) }], { cancelable: true, onDismiss: () => resolve(null) });
 });
 
+// Link videos recorded during a new booking (before it had a number) to the booking.
+export async function attach(temp, meta) {
+  const l = await all(); let n = 0;
+  l.forEach(v => { if (v.temp === temp) { Object.assign(v, meta); delete v.temp; n++; } });
+  if (n) await put(l); return n;
+}
+
 export async function deleteVideo(v) {
   await FileSystem.deleteAsync(v.uri, { idempotent: true }).catch(() => {});
   await put((await all()).filter(x => x.id !== v.id));

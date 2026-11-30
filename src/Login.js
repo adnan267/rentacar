@@ -1,72 +1,77 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, Alert, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, Alert, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
 import * as auth from './auth';
-import { P, Btn, Card, T, Row, Field, Err, Footer } from './ui';
+import { P, RED, Btn, Card, T, Row, Field, Err, Footer, Header, PinPad, Icon, DEV_LOGO, DEV_LOGO_FULL, DevBadge } from './ui';
 import { APP_NAME, DEVELOPER } from './config';
 import { Logo } from './logo';
 
 const roleName = r => ({ super: DEVELOPER + ' admin', owner: 'Owner', staff: 'Staff' }[r] || r);
+const APP_ICON = require('../assets/icon.png');
 
 export default function Login({ onUnlocked }) {
   const [accs, setAccs] = useState(null), [mode, setMode] = useState('list'), [sel, setSel] = useState(null);
-  const [f, setF] = useState({ email: '', password: '', pin: '', pin2: '' }), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [pending, setPending] = useState(null);
+  const [f, setF] = useState({ email: '', password: '' }), [pin, setPin] = useState(''), [first, setFirst] = useState(null);
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [pending, setPending] = useState(null);
   const reload = async () => { const l = await auth.listAccounts(); setAccs(l); if (!l.length) setMode('login'); };
   useEffect(() => { reload(); }, []);
-  const set = k => v => setF({ ...f, [k]: v });
-  const run = async fn => { setErr(''); setBusy(true); try { await fn(); } catch (e) { setErr(e.message); if (e instanceof auth.Blocked) { setF({ ...f, pin: '' }); await reload(); setMode('login'); } } setBusy(false); };
+  const run = async fn => { setErr(''); setBusy(true); try { await fn(); } catch (e) { setErr(e.message); setPin(''); if (e instanceof auth.Blocked) { await reload(); setMode('login'); } } setBusy(false); };
 
   const login = () => run(async () => {
     if (!f.email.trim() || !f.password) throw new Error('Enter your email and password.');
-    const p = await auth.loginOnline(f.email, f.password); setPending(p); setF({ ...f, password: '', pin: '', pin2: '' }); setMode('setpin');
+    const p = await auth.loginOnline(f.email, f.password); setPending(p); setF({ ...f, password: '' }); setPin(''); setFirst(null); setMode('setpin');
   });
-  const savePin = () => run(async () => {
-    if (!/^\d{4,6}$/.test(f.pin)) throw new Error('PIN must be 4 to 6 digits.');
-    if (f.pin !== f.pin2) throw new Error('The two PINs do not match.');
-    const a = await auth.setPin(pending, f.pin); setPending(null); setF({ email: '', password: '', pin: '', pin2: '' }); onUnlocked(a, true);
-  });
-  const unlock = () => run(async () => {
-    const r = await auth.unlock(sel.userId, f.pin); setF({ ...f, pin: '' }); onUnlocked(r.account, r.online);
-  });
+  const pinEntered = v => {
+    if (!first) { setFirst(v); setPin(''); setErr(''); return; }
+    if (v !== first) { setErr('The PINs did not match. Try again.'); setFirst(null); setPin(''); return; }
+    run(async () => { const a = await auth.setPin(pending, v); setPending(null); setF({ email: '', password: '' }); onUnlocked(a, true); });
+  };
+  const unlock = v => run(async () => { const r = await auth.unlock(sel.userId, v); setPin(''); onUnlocked(r.account, r.online); });
   const remove = a => Alert.alert('Remove this login?', a.email + ' will need the email, password and internet to log in again on this phone. Company data on the phone is kept.', [
     { text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: async () => { await auth.forget(a.userId); setSel(null); setMode('list'); reload(); } }]);
   const cancelPending = async () => { await auth.lock(); setPending(null); setMode(accs && accs.length ? 'list' : 'login'); };
 
-  if (!accs) return <ActivityIndicator style={{ marginTop: 80 }} color={P.g} size="large" />;
-  return (<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 30 }}>
-    <View style={{ backgroundColor: '#0f6b3a', borderRadius: 20, padding: 22, marginBottom: 8 }}>
-      <Text style={{ color: '#fff', fontSize: 26, fontWeight: '700' }}>{APP_NAME}</Text>
-      <Text style={{ color: '#d6efe0', marginTop: 6 }}>Bookings, customers, payments - safe on your phone and backed up online.</Text></View>
+  if (!accs) return <ActivityIndicator style={{ marginTop: 80 }} color={RED} size="large" />;
+  const brand = (<Header title={APP_NAME} sub={'Developed by ' + DEVELOPER + ' · xeonnet.site'} right={<DevBadge />}>
+    <View style={{ alignItems: 'center', marginTop: 14 }}><Image source={APP_ICON} style={{ width: 84, height: 84, borderRadius: 20, borderWidth: 3, borderColor: '#fff' }} />
+      <Text style={{ color: '#fff', marginTop: 10, textAlign: 'center' }}>Bookings, customers and payments — on your phone, backed up online.</Text></View></Header>);
+  const devCard = (<Card style={{ alignItems: 'center', marginTop: 16 }}><T m>Developed by</T><Image source={DEV_LOGO_FULL} style={{ width: 200, height: 143, marginTop: 4 }} resizeMode="contain" /></Card>);
 
+  if (mode === 'pin' && sel) return (<View style={{ flex: 1, backgroundColor: P.bg }}>
+    <Header title="Enter PIN" sub={sel.email} onBack={() => { setErr(''); setPin(''); setMode('list'); }} />
+    <ScrollView contentContainerStyle={{ padding: 18, alignItems: 'center' }}>
+      {sel.company ? <Logo co={sel.company} s={72} style={{ borderWidth: 1, borderColor: P.l }} /> : <DevBadge s={72} />}
+      <T b style={{ fontSize: 18, marginTop: 10 }}>{sel.name}</T><T m>{roleName(sel.role)}{sel.company ? ' · ' + sel.company.name : ''}</T>
+      <PinPad value={pin} len={sel.pinLen || 6} onChange={x => { setErr(''); setPin(x); }} onDone={unlock} busy={busy} />
+      {busy ? <ActivityIndicator style={{ marginTop: 12 }} color={RED} /> : null}
+      <View style={{ minHeight: 24, marginTop: 8 }}><Err e={err} /></View>
+      <TouchableOpacity onPress={() => remove(sel)} style={{ marginTop: 6 }}><T m style={{ color: RED, textAlign: 'center' }}>Forgot PIN? Remove this login and sign in again</T></TouchableOpacity>
+      <Footer /></ScrollView></View>);
+
+  if (mode === 'setpin' && pending) return (<View style={{ flex: 1, backgroundColor: P.bg }}>
+    <Header title={first ? 'Confirm PIN' : 'Create PIN'} sub={pending.account.email} onBack={cancelPending} />
+    <ScrollView contentContainerStyle={{ padding: 18, alignItems: 'center' }}>
+      {pending.account.company ? <Logo co={pending.account.company} s={64} /> : <Icon n="shield-lock" s={56} />}
+      <T b style={{ fontSize: 18, marginTop: 10 }}>Welcome, {pending.account.name}</T>
+      <T m style={{ textAlign: 'center', marginTop: 4 }}>{first ? 'Enter the same 4-digit PIN again.' : 'Choose a 4-digit PIN. Next time the app opens with this PIN, even without internet.'}</T>
+      <PinPad value={pin} len={4} onChange={x => { setErr(''); setPin(x); }} onDone={pinEntered} busy={busy} />
+      <View style={{ minHeight: 24, marginTop: 8 }}><Err e={err} /></View><Footer /></ScrollView></View>);
+
+  return (<View style={{ flex: 1, backgroundColor: P.bg }}>{brand}
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18 }}>
     {mode === 'list' && <>
-      <T b style={{ marginTop: 10 }}>Choose your account</T>
-      {accs.map(a => <Card key={a.userId} onPress={() => { setSel(a); setErr(''); setF({ ...f, pin: '' }); setMode('pin'); }}>
-        <Row><Logo co={a.company || { name: DEVELOPER }} s={44} style={{ borderWidth: 1, borderColor: P.l }} /><View style={{ flex: 1 }}><T b>{a.name}</T><T m>{a.email}</T><T m>{roleName(a.role)}{a.company ? ' · ' + a.company.name : ''}</T></View><Text style={{ fontSize: 20 }}>🔒</Text></Row></Card>)}
-      <Btn o t="+ Log in with another account" style={{ marginTop: 8 }} onPress={() => { setErr(''); setMode('login'); }} /></>}
+      <T b style={{ fontSize: 16 }}>Choose your account</T>
+      {accs.map(a => <Card key={a.userId} onPress={() => { setSel(a); setErr(''); setPin(''); setMode('pin'); }}>
+        <Row>{a.company ? <Logo co={a.company} s={46} style={{ borderWidth: 1, borderColor: P.l }} /> : <DevBadge s={46} />}<View style={{ flex: 1 }}><T b>{a.name}</T><T m>{a.email}</T><T m>{roleName(a.role)}{a.company ? ' · ' + a.company.name : ''}</T></View><Icon n="chevron-right" s={26} /></Row></Card>)}
+      <Btn o icon="account-plus" t="Log in with another account" style={{ marginTop: 8 }} onPress={() => { setErr(''); setMode('login'); }} /></>}
 
-    {mode === 'pin' && sel && <>
-      <Card><Row><Logo co={sel.company || { name: DEVELOPER }} s={56} style={{ borderWidth: 1, borderColor: P.l }} /><View style={{ flex: 1 }}><T b>{sel.name}</T><T m>{sel.email}</T>{sel.company ? <T m>{sel.company.name}</T> : null}</View></Row></Card>
-      <Field label="PIN" value={f.pin} onChange={x => set('pin')(x.replace(/\D/g, '').slice(0, 6))} secure num />
-      <Err e={err} />
-      <Btn t={busy ? 'Checking...' : 'Open'} dis={busy || f.pin.length < 4} style={{ marginTop: 14 }} onPress={unlock} />
-      <Row style={{ marginTop: 10, justifyContent: 'space-between' }}><Btn o t="Back" onPress={() => { setErr(''); setMode('list'); }} /><Btn o danger t="Remove from phone" onPress={() => remove(sel)} /></Row>
-      <T m style={{ marginTop: 10 }}>Forgot PIN? Remove the account and log in again with your email and password.</T></>}
-
-    {mode === 'login' && <>
-      <T b style={{ marginTop: 10 }}>Log in (internet needed)</T>
-      <Field label="Email" value={f.email} onChange={set('email')} auto="email" ph="name@example.com" />
-      <Field label="Password" value={f.password} onChange={set('password')} secure />
+    {mode === 'login' && <Card>
+      <Row><Icon n="shield-account" s={26} /><T b style={{ fontSize: 17 }}>Log in</T></Row>
+      <T m style={{ marginTop: 4 }}>Internet is needed for the first login.</T>
+      <Field label="Email" value={f.email} onChange={x => setF({ ...f, email: x })} auto="email" ph="name@example.com" />
+      <Field label="Password" value={f.password} onChange={x => setF({ ...f, password: x })} secure />
       <Err e={err} />
       <Btn t={busy ? 'Logging in...' : 'Log in'} dis={busy} style={{ marginTop: 14 }} onPress={login} />
       {accs.length ? <Btn o t="Back" style={{ marginTop: 8 }} onPress={() => { setErr(''); setMode('list'); }} /> : null}
-      <T m style={{ marginTop: 10 }}>Your login is given by your company owner or {DEVELOPER}.</T></>}
-
-    {mode === 'setpin' && pending && <>
-      <Card>{pending.account.company ? <Logo co={pending.account.company} s={56} style={{ marginBottom: 6 }} /> : null}<T b>Welcome, {pending.account.name}</T><T m>{roleName(pending.account.role)}{pending.account.company ? ' · ' + pending.account.company.name : ''}</T></Card>
-      <T m style={{ marginTop: 6 }}>Set a PIN for this phone. Next time the app opens with this PIN, even without internet.</T>
-      <Field label="New PIN (4-6 digits)" value={f.pin} onChange={x => set('pin')(x.replace(/\D/g, '').slice(0, 6))} secure num />
-      <Field label="Repeat PIN" value={f.pin2} onChange={x => set('pin2')(x.replace(/\D/g, '').slice(0, 6))} secure num />
-      <Err e={err} />
-      <Btn t={busy ? 'Saving...' : 'Save PIN and continue'} dis={busy} style={{ marginTop: 14 }} onPress={savePin} />
-      <TouchableOpacity onPress={cancelPending} style={{ marginTop: 12 }}><T m style={{ textAlign: 'center' }}>Cancel</T></TouchableOpacity></>}
-    <Footer /></ScrollView>);
+      <T m style={{ marginTop: 10 }}>Your login is given by your company owner or {DEVELOPER}.</T></Card>}
+    {devCard}<Footer /></ScrollView></View>);
 }
