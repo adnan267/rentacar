@@ -23,6 +23,7 @@ const read = (co = CO) => { const run = queue.then(() => load(co)); queue = run.
 const mark = (d, kind, rec) => { rec._u = Math.max(Date.now(), (rec._u || 0) + 1); d.dirty[kind + ':' + rec.id] = 1; };
 const rnd = n => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 const yymmdd = () => { const d = new Date(); return String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
+const digits = x => String(x || '').replace(/\D/g, '');
 const days = (a, b) => Math.max(1, Math.round((new Date(b) - new Date(a)) / 864e5));
 
 // ---- events (screens reload when data or sync status changes) ----
@@ -53,8 +54,8 @@ export const normReg = r => String(r || '').toUpperCase().replace(/\s+/g, '');
 export async function createBooking(p) {
   const b = await tx(d => {
     const pc = p.customer, pv = p.vehicle;
-    let cu = d.customers.find(x => x.cnic === pc.cnic);
-    if (cu) Object.assign(cu, { name: pc.name, mobile: pc.mobile, address: pc.address || cu.address || '', photos: { ...(cu.photos || {}), ...(pc.photos || {}) } });
+    let cu = d.customers.find(x => digits(x.cnic) === digits(pc.cnic)); // same person with or without dashes
+    if (cu) Object.assign(cu, { cnic: pc.cnic, name: pc.name, mobile: pc.mobile, address: pc.address || cu.address || '', photos: { ...(cu.photos || {}), ...(pc.photos || {}) } });
     else { cu = { id: 'C' + Date.now().toString(36).toUpperCase() + rnd(3), name: pc.name, cnic: pc.cnic, mobile: pc.mobile, address: pc.address || '', photos: pc.photos || {} }; d.customers.push(cu); }
     const reg = normReg(pv.reg);
     let c = d.cars.find(x => normReg(x.reg) === reg);
@@ -75,7 +76,7 @@ export async function recordPayment(id, amount, method) {
 }
 export async function addCustomer(c) {
   const n = await tx(d => {
-    if (d.customers.some(x => x.cnic === c.cnic)) throw new Error('A customer with this CNIC already exists.');
+    if (d.customers.some(x => digits(x.cnic) === digits(c.cnic))) throw new Error('A customer with this CNIC already exists.');
     const n = { id: 'C' + Date.now().toString(36).toUpperCase() + rnd(3), ...c }; d.customers.push(n); mark(d, 'customer', n); return n;
   });
   changed(); return n;

@@ -108,21 +108,21 @@ function Main({ account, setAccount, onLock, onLogout }) {
   const custMatches = () => { if (f.custId) return []; const c = digits(f.cnic), n = f.name.trim().toLowerCase(), m = digits(f.mobile);
     return custs.filter(x => (c.length >= 4 && digits(x.cnic).startsWith(c)) || (n.length >= 3 && x.name.toLowerCase().includes(n)) || (m.length >= 6 && digits(x.mobile).startsWith(m))).slice(0, 4); };
   const pickCust = x => setF({ ...f, custId: x.id, name: x.name, cnic: x.cnic, mobile: x.mobile, address: x.address || '', ph: { ...(x.photos || {}), ...f.ph } });
-  const onCnic = v => { const x = v.length === 15 && custs.find(c => c.cnic === v); if (x) pickCust({ ...x, cnic: v }); else setF({ ...f, cnic: v, custId: f.custId && v === f.cnic ? f.custId : null }); };
+  const onCnic = v => { const x = digits(v).length === 13 && custs.find(c => digits(c.cnic) === digits(v)); if (x) pickCust({ ...x, cnic: v }); else setF({ ...f, cnic: v, custId: f.custId && v === f.cnic ? f.custId : null }); };
   const carMatches = () => { if (f.car) return []; const r = api.normReg(f.vreg), n = f.vn.trim().toLowerCase();
     return cars.filter(x => (r.length >= 2 && api.normReg(x.reg).includes(r)) || (n.length >= 3 && x.name.toLowerCase().includes(n))).slice(0, 4); };
   const pickCar = x => setF({ ...f, car: x.id, vn: x.name, vreg: x.reg, vyear: x.year || '', vrate: x.rate });
   const clash = () => cars.find(x => api.normReg(x.reg) === api.normReg(f.vreg) && x.status !== 'Available');
   const next = async () => {
     const e = {}, n = api.days(f.from, f.to), total = f.vrate * n;
-    if (step === 1) { if (f.name.trim().length < 3) e.name = 'Enter the customer name.'; if (!/^\d{5}-\d{7}-\d$/.test(f.cnic)) e.cnic = 'Use the format 34101-1234567-9.'; if (!/^03\d{2}-?\d{7}$/.test(f.mobile)) e.mobile = 'Use the format 0300-1234567.'; }
+    if (step === 1) { if (f.name.trim().length < 3) e.name = 'Enter the customer name.'; if (digits(f.cnic).length !== 13) e.cnic = 'CNIC must have 13 digits (with or without dashes).'; if (!/^03\d{9}$/.test(digits(f.mobile))) e.mobile = 'Mobile must be 11 digits, like 03001234567.'; }
     if (step === 2) { if (f.vn.trim().length < 2) e.vn = 'Enter the car name.'; if (api.normReg(f.vreg).length < 3) e.vreg = 'Enter the car number.'; else if (clash()) e.vreg = clash().name + ' (' + clash().reg + ') is ' + (clash().status === 'Rented' ? 'already on rent.' : 'in maintenance.');
       if (!f.vrate) e.vrate = 'Enter the rent per day.'; if (f.to <= f.from) e.to = 'Return date must be after pick-up.'; }
     if (step === 3 && f.advance > total) e.advance = 'Advance cannot be more than ' + R(total) + '.';
     setErr(e); if (Object.keys(e).length) return;
     if (step < 3) return setStep(step + 1);
     try {
-      const b = await api.createBooking({ customer: { name: f.name.trim(), cnic: f.cnic, mobile: f.mobile, address: f.address.trim(), photos: f.ph },
+      const b = await api.createBooking({ customer: { name: f.name.trim(), cnic: fmtCnic(f.cnic), mobile: fmtMob(f.mobile), address: f.address.trim(), photos: f.ph },
         vehicle: { name: f.vn.trim(), reg: f.vreg, year: +f.vyear || null, rate: f.vrate }, from: f.from, to: f.to, deposit: f.deposit, advance: f.advance, method: f.method });
       await vid.attach(f.temp, { bookingId: b.id, vehicleId: b.vehicleId, car: b.car, reg: b.reg });
       await load(); go('inv', b.id);
@@ -134,7 +134,7 @@ function Main({ account, setAccount, onLock, onLogout }) {
       <T m style={{ marginTop: 4, color: i + 1 === step ? RED : P.m, fontWeight: '700' }}>{l}</T></View>)}</Row>
     {step === 1 && <Card>
       <Row><Icon n="account" /><T b style={{ fontSize: 16 }}>Customer details</T></Row>
-      {fld('cnic', 'CNIC number', { num: false, phone: true, fmt: fmtCnic, on: onCnic, ph: '34101-1234567-9' })}
+      {fld('cnic', 'CNIC number', { phone: true, fmt: fmtCnic, on: onCnic, ph: '3410112345679 or 34101-1234567-9' })}
       {cm.length ? <><T m style={{ marginTop: 8 }}>Returning customer? Tap to fill:</T>{cm.map(x => <Card key={x.id} onPress={() => pickCust(x)} style={{ backgroundColor: P.sel, borderColor: RED }}><Row><Icon n="account-check" /><View style={{ flex: 1 }}><T b>{x.name}</T><T m>{x.cnic} · {x.mobile}</T></View></Row></Card>)}</> : null}
       {f.custId ? <Pill ok t="Saved customer — details filled" /> : null}
       {fld('name', 'Full name', { ph: 'Customer name' })}
@@ -202,7 +202,7 @@ function Main({ account, setAccount, onLock, onLogout }) {
 
   const inv = () => { const b = bk.find(x => x.id === nav.sel); if (!b) return <Card><T m>Booking not found.</T></Card>;
     const no = b.id.replace(/^(AH|BK)/, 'INV'), r = b.ret, s = b.settlement, done = b.returned && r && s, rem = done ? Math.max(0, b.total + r.late + r.damage + r.fuelCharge + r.other - b.paid - s.depositApplied) : b.total - b.paid;
-    const cu = custs.find(x => x.id === b.customerId) || custs.find(x => x.cnic === b.cnic), ph = (cu && cu.photos) || {};
+    const cu = custs.find(x => x.id === b.customerId) || custs.find(x => digits(x.cnic) === digits(b.cnic)), ph = (cu && cu.photos) || {};
     const LINES = [['Customer', b.name], ['CNIC', b.cnic], ['Mobile', b.mobile], ['Car', b.car + ' · ' + b.reg + (b.model ? ' · ' + b.model : '')], ['Period', show(b.from) + ' to ' + show(b.to)], ['Rent (' + b.days + ' days)', R(b.total)], ['Security deposit', R(b.deposit)], ['Received', '- ' + R(b.paid)], ...(done ? [['Late charge', R(r.late)], ['Damage / fuel / other', R(r.damage + r.fuelCharge + r.other)], ['Taken from deposit', '- ' + R(s.depositApplied)], [s.refund > 0 ? 'Deposit refunded' : 'Extra to pay', R(s.refund > 0 ? s.refund : s.extraDue)]] : [])];
     const msg = `${co.name}\nInvoice ${no}\nCustomer: ${b.name}\nCar: ${b.car} (${b.reg})\nTotal: ${R(b.total)}\nReceived: ${R(b.paid)}\nRemaining: ${R(rem)}`;
     return (<><Card style={{ padding: 0, overflow: 'hidden' }}>
@@ -224,19 +224,19 @@ function Main({ account, setAccount, onLock, onLogout }) {
       {Object.keys(by).length ? Object.keys(by).sort((a, b) => by[b] - by[a]).map(k => <Card key={k}><Row style={{ justifyContent: 'space-between' }}><T style={{ flex: 1 }}>{k}</T><T b>{R(by[k])}</T></Row></Card>) : <Card><T m>No data yet.</T></Card>}
       <Btn icon="share-variant" t="Share report (CSV)" dis={!bk.length} onPress={() => Share.share({ message: csv })} style={{ marginTop: 10 }} /></>); };
   const fuelRow = () => (<><T m style={{ marginTop: 12 }}>Fuel level</T><Row style={{ flexWrap: 'wrap', marginTop: 6 }}>{['Empty', '1/4', '1/2', '3/4', 'Full'].map(x => chip(x, f.fuelS === x, () => setF({ ...f, fuelS: x })))}</Row></>);
-  const cust = () => { const l = custs.filter(c => (c.name + c.cnic + c.mobile).toLowerCase().includes(q.toLowerCase())); return (<>
+  const cust = () => { const l = custs.filter(c => (c.name + ' ' + c.cnic + ' ' + c.mobile).toLowerCase().includes(q.toLowerCase().trim()) || (digits(q).length >= 3 && (digits(c.cnic).includes(digits(q)) || digits(c.mobile).includes(digits(q))))); return (<>
     <TextInput value={q} onChangeText={setQ} placeholder="Search name, CNIC or mobile" placeholderTextColor="#A1A1AA" style={{ borderWidth: 1.5, borderColor: P.l, borderRadius: 12, padding: 12, color: P.t, backgroundColor: P.card, marginTop: 6 }} />
     <T m style={{ marginTop: 8 }}>Customers are saved automatically when you make a booking.</T>
     {l.length ? l.map(c => <Card key={c.id}><Row style={{ alignItems: 'flex-start' }}>{c.photos && c.photos.photo ? <Image source={{ uri: c.photos.photo }} style={{ width: 52, height: 52, borderRadius: 26 }} /> : <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: P.sel, alignItems: 'center', justifyContent: 'center' }}><Icon n="account" s={28} /></View>}
-      <View style={{ flex: 1 }}><T b>{c.name}</T><T m>{c.cnic} · {c.mobile}</T>{c.address ? <T m>{c.address}</T> : null}<T m>{bk.filter(b => b.cnic === c.cnic).length} booking(s)</T></View></Row>
+      <View style={{ flex: 1 }}><T b>{c.name}</T><T m>{c.cnic} · {c.mobile}</T>{c.address ? <T m>{c.address}</T> : null}<T m>{bk.filter(b => digits(b.cnic) === digits(c.cnic)).length} booking(s)</T></View></Row>
       {c.photos && (c.photos.cnic_front || c.photos.cnic_back) ? <Row style={{ marginTop: 8 }}>{['cnic_front', 'cnic_back'].filter(k => c.photos[k]).map(k => <Image key={k} source={{ uri: c.photos[k] }} style={{ width: 96, height: 62, borderRadius: 8 }} />)}</Row> : null}</Card>) : <Card><T m>No customers found.</T></Card>}
     <Btn o icon="account-plus" t="Add customer (optional)" style={{ marginTop: 8 }} onPress={() => { setF(blank()); go('cadd'); }} /></>); };
-  const cadd = () => (<Card>{fld('cnic', 'CNIC number', { phone: true, fmt: fmtCnic, ph: '34101-1234567-9' })}{fld('name', 'Full name')}{fld('mobile', 'Mobile', { phone: true, fmt: fmtMob, ph: '0300-1234567' })}{fld('address', 'Address (optional)')}
+  const cadd = () => (<Card>{fld('cnic', 'CNIC number', { phone: true, fmt: fmtCnic, ph: '3410112345679 or 34101-1234567-9' })}{fld('name', 'Full name')}{fld('mobile', 'Mobile', { phone: true, fmt: fmtMob, ph: '0300-1234567' })}{fld('address', 'Address (optional)')}
     {photoRow()}
     <Btn icon="content-save" t="Save customer" style={{ marginTop: 16 }} onPress={async () => { const e = {};
-      if (f.name.trim().length < 3) e.name = 'Enter the customer name.'; if (!/^\d{5}-\d{7}-\d$/.test(f.cnic)) e.cnic = 'Use the format 34101-1234567-9.'; if (!/^03\d{2}-?\d{7}$/.test(f.mobile)) e.mobile = 'Use the format 0300-1234567.';
+      if (f.name.trim().length < 3) e.name = 'Enter the customer name.'; if (digits(f.cnic).length !== 13) e.cnic = 'CNIC must have 13 digits (with or without dashes).'; if (!/^03\d{9}$/.test(digits(f.mobile))) e.mobile = 'Mobile must be 11 digits, like 03001234567.';
       setErr(e); if (Object.keys(e).length) return;
-      try { await api.addCustomer({ name: f.name.trim(), cnic: f.cnic, mobile: f.mobile, address: f.address.trim(), photos: f.ph }); await load(); go('cust'); }
+      try { await api.addCustomer({ name: f.name.trim(), cnic: fmtCnic(f.cnic), mobile: fmtMob(f.mobile), address: f.address.trim(), photos: f.ph }); await load(); go('cust'); }
       catch (x) { Alert.alert('Could not save', x.message); } }} /></Card>);
   const vadd = () => (<Card>{fld('vreg', 'Car number (registration)', { caps: true, ph: 'LEA-1234', on: v => setF({ ...f, vreg: v.toUpperCase() }) })}{fld('vn', 'Car name', { ph: 'Toyota Corolla' })}{fld('vyear', 'Model (year)', { num: true })}{fld('vrate', 'Rent per day (Rs.)', { num: true })}
     <Btn icon="content-save" t="Save car" style={{ marginTop: 16 }} onPress={async () => { const e = {};
