@@ -4,8 +4,8 @@ export const DEVELOPER = 'Xeon Net';
 export const SUPPORT = 'Contact Xeon Net for help.';
 
 // Supabase project (Xeon Net). The anon key is public by design; security comes from the database rules.
-export const SUPABASE_URL = '';
-export const SUPABASE_ANON_KEY = '';
+export const SUPABASE_URL = 'https://bwnjpppaoayfklidkxep.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_v3omNbP2nm12rHDojaIMfw_9_tCu92L';
 
 export const OFFLINE_DAYS = 7;      // the app must reach the internet at least once in this many days
 export const LOCK_AFTER_MIN = 5;    // ask for the PIN again after this many minutes in the background
