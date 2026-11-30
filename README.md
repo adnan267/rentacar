@@ -1,15 +1,31 @@
-# Allah Hu Rent a Car - mobile app (test version)
+# Rent A Car Manager — developed by Xeon Net
 
-Data is saved on the phone only (no internet or server needed). Uninstalling the app deletes the data.
+Android app for rent-a-car businesses. Xeon Net gives the app to many companies; each company has its own logins and its own data.
 
-## Get the APK without installing anything on your computer
-1. Make a free account on github.com and create a new **private** repository.
-2. Upload ALL files of this folder to it (including the hidden `.github` folder). If `.github` does not upload, click Add file > Create new file, type `.github/workflows/build-apk.yml` as the name and paste the content of that file from this folder.
-3. Open the **Actions** tab. If asked, click the green button to enable workflows. Choose **Build APK** and press **Run workflow**.
-4. Wait about 15 to 30 minutes. Open the finished run, scroll to **Artifacts** and download **allah-hu-apk** (a zip). Unzip it to get the `.apk`.
-5. Send the APK to your phone (WhatsApp, cable or Google Drive), tap it, allow "install unknown apps" for that app, and install.
+## How it works
+- **Logins:** the first login on a phone needs the internet (email + password). Then the user sets a 4–6 digit PIN and the app opens offline with the PIN. The login is checked online at least every 7 days. A blocked user, a blocked company or an expired subscription locks the app at the next online check. The app locks again after 5 minutes in the background. After 5 wrong PINs the full login is needed again.
+- **Roles:**
+  - *Xeon Net admin* creates companies with their owner login, blocks or unblocks companies, and sets the subscription end date.
+  - *Owner* uses the app and creates, blocks or resets the passwords of staff logins.
+  - *Staff* use the app (bookings, customers, cars, payments, handover, return, invoices, reports).
+- **Data:** everything is saved on the phone first, so the app works without internet. When there is internet, the changes (including customer CNIC photos) are copied to the online backup and to the other phones of the same company. If a phone is reset or lost, install the app, log in, and all data comes back. If two phones change the same record, the newest change is kept.
 
-This APK is for testing. It is not for the Play Store.
+## Files
+- `App.js`: main screens. `src/Login.js`: login and PIN. `src/Admin.js`: Xeon Net admin panel and owner staff screen.
+- `src/api.js`: phone storage and cloud sync. `src/auth.js`: logins, PIN, offline rules. `src/config.js`: app name, server keys, limits.
+- `supabase/migrations/001_init.sql`: database tables and security rules. `supabase/functions/admin`: server function that creates companies and users.
 
-## Run on a computer instead
-`npm install`, then `npx expo start` and scan the QR code with Expo Go.
+## Server setup (once)
+1. Create a Supabase project and run `supabase/migrations/001_init.sql`.
+2. Deploy `supabase/functions/admin`.
+3. Create the first Xeon Net admin (works only once):
+   `curl -X POST https://<project>.supabase.co/functions/v1/admin -H "apikey: <anon key>" -H "Content-Type: application/json" -d '{"action":"setup","name":"Xeon Net Admin","email":"...","password":"..."}'`
+4. Put the project URL and anon key in `src/config.js`.
+
+## Get the APK
+GitHub → **Actions** → **Build APK** → **Run workflow** (it also runs on every push to `main`). After about 15–25 minutes, open the run, download **rentacar-apk** under Artifacts, unzip it, send the `.apk` to the phone and install it (allow "install unknown apps").
+
+This APK is for direct installation, not the Play Store.
+
+## Run on a computer
+`npm install`, then `npx expo start`. Expo Go cannot run all features. Use a development build or the APK.
