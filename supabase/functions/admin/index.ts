@@ -149,6 +149,18 @@ Deno.serve(async (req) => {
         if (error) throw new Fail(error.message, 500);
         return json({ ok: true, company: data });
       }
+      case 'delete_company': { // removes the company, its users' logins, its online records and payments
+        if (!isSuper) throw new Fail('Only Xeon Net admin can delete companies.', 403);
+        const id = text(body.id, 'company');
+        const { data: c } = await sb.from('companies').select('id,name').eq('id', id).maybeSingle();
+        if (!c) throw new Fail('Company not found.', 404);
+        if (String(body.confirm ?? '').trim().toLowerCase() !== c.name.trim().toLowerCase()) throw new Fail('Type the company name exactly to confirm.');
+        const { data: ms } = await sb.from('members').select('user_id').eq('company_id', id);
+        for (const m of ms ?? []) await sb.auth.admin.deleteUser(m.user_id);
+        const { error } = await sb.from('companies').delete().eq('id', id);
+        if (error) throw new Fail(error.message, 500);
+        return json({ ok: true });
+      }
       case 'add_payment': {
         if (!isSuper) throw new Fail('Only Xeon Net admin can record payments.', 403);
         const id = text(body.company_id, 'company');

@@ -40,7 +40,15 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow the app to use the camera for car videos and photos.",
+          "microphonePermission": "Allow the app to record sound with car videos.",
+          "recordAudioAndroid": true
+        }
+      ]
     ],
     "icon": "./assets/icon.png",
     "splash": {

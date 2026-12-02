@@ -3,7 +3,7 @@
 // to the cloud when there is internet, so a reset phone or a second phone of the same company gets them back.
 // Pictures (CNIC, customer photos) stay ONLY on the phone that took them; they are never uploaded.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { lateCharge, computeSettlement } from './money';
+import { computeSettlement } from './money';
 import { sb } from './supabase';
 import { ensureSession, Blocked } from './auth';
 import { SUPABASE_URL } from './config';
@@ -23,6 +23,7 @@ const read = (co = CO) => { const run = queue.then(() => load(co)); queue = run.
 const mark = (d, kind, rec) => { rec._u = Math.max(Date.now(), (rec._u || 0) + 1); d.dirty[kind + ':' + rec.id] = 1; };
 const rnd = n => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 const yymmdd = () => { const d = new Date(); return String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
+const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }; // phone's own date, not UTC
 const digits = x => String(x || '').replace(/\D/g, '');
 const days = (a, b) => Math.max(1, Math.round((new Date(b) - new Date(a)) / 864e5));
 
@@ -50,7 +51,7 @@ export const lastSync = async () => (await read()).lastSync;
 export const normReg = r => String(r || '').toUpperCase().replace(/\s+/g, '');
 // One step: the customer and the car are typed in the booking. A known CNIC / registration updates the
 // saved customer / car; a new one is saved automatically.
-// p: { customer: {name,cnic,mobile,address,photos}, vehicle: {name,reg,year,rate}, from, to, deposit, advance, method }
+// p: { customer: {name,cnic,mobile,address,photos}, vehicle: {name,reg,year,rate}, from, to (optional: null = open), deposit, advance, method, carPhotos }
 export async function createBooking(p) {
   const b = await tx(d => {
     const pc = p.customer, pv = p.vehicle;
@@ -62,10 +63,10 @@ export async function createBooking(p) {
     if (c && c.status !== 'Available') throw new Error(c.name + ' (' + c.reg + ') is ' + (c.status === 'Rented' ? 'already on rent.' : 'in maintenance.'));
     if (c) Object.assign(c, { name: pv.name || c.name, year: pv.year || c.year, rate: pv.rate || c.rate });
     else { c = { id: 'V' + Date.now().toString(36).toUpperCase() + rnd(3), name: pv.name, reg, year: pv.year || null, rate: pv.rate, seats: 4, color: '#d7dde0', trans: 'Manual', fuel: 'Petrol', status: 'Available' }; d.cars.push(c); }
-    const n = days(p.from, p.to);
+    const n = p.to ? days(p.from, p.to) : 1; // open booking: rent is worked out at return
     const b = { id: 'BK-' + yymmdd() + '-' + rnd(4), created: Date.now(), by: ACCOUNT && ACCOUNT.name, customerId: cu.id, name: cu.name, cnic: cu.cnic, mobile: cu.mobile,
-      vehicleId: c.id, car: c.name, reg: c.reg, model: c.year, rate: c.rate, days: n, total: c.rate * n, from: p.from, to: p.to,
-      deposit: p.deposit, paid: p.advance, method: p.method, returned: false, date: new Date().toISOString().slice(0, 10) };
+      vehicleId: c.id, car: c.name, reg: c.reg, model: c.year, rate: c.rate, days: n, total: c.rate * n, from: p.from, to: p.to || null, open: !p.to, carPhotos: p.carPhotos || {},
+      deposit: p.deposit, paid: p.advance, method: p.method, returned: false, date: localDay() };
     c.status = 'Rented'; mark(d, 'car', c); mark(d, 'customer', cu); d.bk.push(b); mark(d, 'booking', b); return b;
   });
   changed(); return b;
@@ -97,22 +98,29 @@ export async function handover(id, p) {
   await tx(d => {
     const b = d.bk.find(x => x.id === id);
     if (!b || b.returned || b.handedOver) throw new Error('Handover is not possible for this booking.');
-    b.handedOver = { odometer: p.odometer, fuel: p.fuel, at: new Date().toISOString(), by: ACCOUNT && ACCOUNT.name }; mark(d, 'booking', b);
+    b.handedOver = { odometer: p.odometer, fuel: p.fuel, at: new Date().toISOString(), by: ACCOUNT && ACCOUNT.name };
+    if (p.carPhotos) b.carPhotos = { ...(b.carPhotos || {}), ...p.carPhotos };
+    mark(d, 'booking', b);
   });
   changed();
 }
-// Late = after the end of the return date (23:59). Policy: every started day is charged at the daily rate.
-export function previewReturn(b, x, now = new Date()) {
-  const late = lateCharge(new Date(b.to + 'T23:59:59'), now, b.rate);
-  return { late, ...computeSettlement({ depositHeld: b.deposit, unpaidRental: b.total - b.paid, charges: [late, x.damage, x.fuelCharge, x.other] }) };
+// At return the rent is worked out from the real return date: days from pick-up to return (at least 1),
+// each day at the daily rate. The days can be changed by hand (x.days).
+export const daysUsed = (b, date) => days(b.from, date || localDay());
+export function previewReturn(b, x) {
+  const n = Math.max(1, Math.round(x.days || daysUsed(b, x.date))), rent = b.rate * n;
+  return { days: n, rent, late: 0, ...computeSettlement({ depositHeld: b.deposit, unpaidRental: rent - b.paid, charges: [x.damage || 0, x.fuelCharge || 0, x.other || 0] }) };
 }
 export async function returnVehicle(id, p) {
   await tx(d => {
     const b = d.bk.find(x => x.id === id);
     if (!b || b.returned || !b.handedOver) throw new Error('Return is not possible for this booking.');
     if (p.odometer < b.handedOver.odometer) throw new Error('Odometer cannot be below the handover reading (' + b.handedOver.odometer + ' km).');
-    const s = previewReturn(b, p);
-    b.ret = { odometer: p.odometer, fuel: p.fuel, late: s.late, damage: p.damage, fuelCharge: p.fuelCharge, other: p.other, at: new Date().toISOString(), by: ACCOUNT && ACCOUNT.name };
+    const s = previewReturn(b, p), date = p.date || localDay();
+    if (date < b.from) throw new Error('Return date cannot be before the pick-up date.');
+    b.ret = { date, days: s.days, rent: s.rent, odometer: p.odometer, fuel: p.fuel, late: 0, damage: p.damage, fuelCharge: p.fuelCharge, other: p.other, at: new Date().toISOString(), by: ACCOUNT && ACCOUNT.name };
+    b.plannedTo = b.to; b.to = date; b.days = s.days; b.total = s.rent; b.open = false;
+    if (p.retPhotos) b.retPhotos = { ...(b.retPhotos || {}), ...p.retPhotos };
     b.settlement = { owed: s.owed, depositApplied: s.depositApplied, refund: s.refund, extraDue: s.extraDue }; b.returned = true; mark(d, 'booking', b);
     const c = d.cars.find(x => x.id === b.vehicleId) || d.cars.find(x => x.reg === b.reg);
     if (c) { c.status = 'Available'; mark(d, 'car', c); }
@@ -125,15 +133,15 @@ const strip = r => { const { _u, ...x } = r; return x; };
 export async function exportAll() {
   const d = await read();
   return JSON.stringify({ app: 'rentacar', version: 3, company: ACCOUNT && ACCOUNT.company && ACCOUNT.company.name, at: new Date().toISOString(),
-    cars: d.cars.map(strip), bk: d.bk.map(strip), customers: d.customers.map(c => strip({ ...c, photos: undefined })) });
+    cars: d.cars.map(strip), bk: d.bk.map(b => strip({ ...b, carPhotos: undefined, retPhotos: undefined })), customers: d.customers.map(c => strip({ ...c, photos: undefined })) });
 }
 export async function importAll(text) {
   let x; try { x = JSON.parse(text.trim()); } catch (e) { throw new Error('This is not a valid backup.'); }
   const ok = x && (x.app === 'rentacar' || x.app === 'allah-hu') && Array.isArray(x.cars) && Array.isArray(x.bk) && x.cars.every(c => c.id && typeof c.rate === 'number') && x.bk.every(b => b.id && typeof b.total === 'number');
   if (!ok) throw new Error('This is not a valid backup.');
   await tx(d => {
-    const had = Object.fromEntries(d.customers.map(c => [c.id, c.photos]));
-    d.cars = x.cars; d.bk = x.bk; d.customers = Array.isArray(x.customers) ? x.customers.map(c => ({ ...c, photos: had[c.id] || {} })) : [];
+    const had = Object.fromEntries(d.customers.map(c => [c.id, c.photos])), hb = Object.fromEntries(d.bk.map(b => [b.id, b]));
+    d.cars = x.cars; d.bk = x.bk.map(b => ({ ...b, carPhotos: (hb[b.id] && hb[b.id].carPhotos) || {}, retPhotos: (hb[b.id] && hb[b.id].retPhotos) || {} })); d.customers = Array.isArray(x.customers) ? x.customers.map(c => ({ ...c, photos: had[c.id] || {} })) : [];
     d.cars.forEach(c => mark(d, 'car', c)); d.bk.forEach(b => mark(d, 'booking', b)); d.customers.forEach(c => mark(d, 'customer', c));
   });
   changed();
@@ -146,7 +154,7 @@ async function push(co) {
   const d = await read(co), rows = [], gone = [];
   Object.keys(d.dirty).forEach(k => { const i = k.indexOf(':'), kind = k.slice(0, i), id = k.slice(i + 1);
     const r = (d[KIND[kind]] || []).find(x => x.id === id);
-    if (!r) gone.push(k); else { const { _u, photos, ...data } = r; rows.push({ company_id: co, kind, id, data, client_u: _u || Date.now() }); } });
+    if (!r) gone.push(k); else { const { _u, photos, carPhotos, retPhotos, ...data } = r; rows.push({ company_id: co, kind, id, data, client_u: _u || Date.now() }); } });
   for (let i = 0; i < rows.length; i += 200) {
     const { error } = await sb.from('records').upsert(rows.slice(i, i + 200), { onConflict: 'company_id,kind,id' });
     if (error) throw error;
@@ -173,8 +181,10 @@ async function pull(co) {
       if (i >= 0 && (list[i]._u || 0) >= cu) continue; // the phone has the same or a newer version
       n++; delete d.dirty[row.kind + ':' + row.id];
       if (row.deleted) { if (i >= 0) list.splice(i, 1); continue; }
-      const { photos, photoKeys, ...data } = row.data, rec = { ...data, _u: cu };
-      if (row.kind === 'customer') rec.photos = (i >= 0 && list[i].photos) || {}; // pictures never come from the server
+      const { photos, photoKeys, carPhotos, retPhotos, ...data } = row.data, rec = { ...data, _u: cu };
+      // pictures never come from the server: keep the ones on this phone
+      if (row.kind === 'customer') rec.photos = (i >= 0 && list[i].photos) || {};
+      if (row.kind === 'booking') { rec.carPhotos = (i >= 0 && list[i].carPhotos) || {}; rec.retPhotos = (i >= 0 && list[i].retPhotos) || {}; }
       if (i >= 0) list[i] = rec; else list.push(rec);
     }
     d.lastPull = maxAt; d.lastSync = new Date().toISOString(); return n;

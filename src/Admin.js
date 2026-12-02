@@ -92,7 +92,7 @@ export function SuperAdmin({ account, onLock, onLogout }) {
   const [cos, setCos] = useState(null), [members, setMembers] = useState([]), [pays, setPays] = useState([]), [use, setUse] = useState({ db_bytes: 0, companies: [] });
   const [view, setView] = useState('dash'), [sel, setSel] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [q, setQ] = useState('');
   const blank = { name: '', phone: '', address: '', logo: null, fee: 0, expires_at: addMonths(null, 1), owner_name: '', owner_phone: '', owner_email: '', owner_password: '' };
-  const [f, setF] = useState(blank), [exp, setExp] = useState(''), [ed, setEd] = useState(null), [pf, setPf] = useState(null);
+  const [f, setF] = useState(blank), [exp, setExp] = useState(''), [ed, setEd] = useState(null), [pf, setPf] = useState(null), [del, setDel] = useState(null);
   const reload = async () => { setErr(''); try { await online(account);
     const [c, m, p, u] = await Promise.all([sb.from('companies').select('*').order('created_at', { ascending: false }), sb.from('members').select('*').order('created_at'),
       sb.from('subscription_payments').select('*').order('paid_on', { ascending: false }).limit(1000), sb.rpc('admin_usage')]);
@@ -104,7 +104,7 @@ export function SuperAdmin({ account, onLock, onLogout }) {
   const c = cos && cos.find(x => x.id === sel);
   const usageOf = id => use.companies.find(x => x.company_id === id) || { records: 0, bytes: 0, bookings: 0, customers: 0, cars: 0, last_change: null };
   const paidBy = id => pays.filter(p => p.company_id === id);
-  const open = id => { setSel(id); setErr(''); setEd(null); setPf(null); setView('co'); };
+  const open = id => { setSel(id); setErr(''); setEd(null); setPf(null); setDel(null); setView('co'); };
 
   const dash = () => {
     const live = cos.filter(x => x.active && !(x.expires_at && x.expires_at < today())), m = today().slice(0, 7), y = today().slice(0, 4);
@@ -191,7 +191,16 @@ export function SuperAdmin({ account, onLock, onLogout }) {
 
     <Section t="Online data use" />
     <Card>{kv('Data size', mb(u.bytes))}{kv('Bookings', u.bookings)}{kv('Customers', u.customers)}{kv('Cars', u.cars)}{kv('Last activity', u.last_change ? new Date(u.last_change).toLocaleString() : 'none')}</Card>
-    <Members companyId={c.id} members={members} asSuper reload={reload} meId={account.userId} /></>); };
+    <Members companyId={c.id} members={members} asSuper reload={reload} meId={account.userId} />
+
+    <Section t="Delete company" style={{ color: '#B71C1C' }} />
+    <Card style={{ borderColor: '#EF9A9A' }}><T m>Deletes the company, all its user logins, its online backup (bookings, customers, cars) and its payment history. Data already on the company's phones stays there, but they can no longer log in. This cannot be undone.</T>
+      {del === null ? <Btn o danger icon="delete" t="Delete this company" style={{ marginTop: 10 }} onPress={() => setDel('')} /> : <>
+        <Field label={'Type the company name to confirm: ' + c.name} value={del} onChange={setDel} />
+        <Row style={{ marginTop: 10 }}><Btn o t="Cancel" onPress={() => setDel(null)} />
+          <Btn danger icon="delete-forever" t={busy ? 'Deleting...' : 'Delete for good'} dis={busy || del.trim().toLowerCase() !== c.name.trim().toLowerCase()} style={{ flex: 1 }}
+            onPress={() => Alert.alert('Delete ' + c.name + '?', 'All its logins and online data will be deleted. This cannot be undone.', [{ text: 'Cancel', style: 'cancel' },
+              { text: 'Delete', style: 'destructive', onPress: () => run(() => callAdmin('delete_company', { id: c.id, confirm: del }), c.name + ' was deleted.').then(g => { if (g) { setDel(null); setSel(null); setView('list'); } }) }])} /></Row></>}</Card></>); };
 
   const tabs = [['dash', 'Dashboard', 'view-dashboard'], ['list', 'Companies', 'domain'], ['pays', 'Payments', 'cash-multiple'], ['me', 'Account', 'account-circle']];
   const me = () => (<Card><Row><Icon n="shield-account" /><T b style={{ fontSize: 16 }}>{account.name}</T></Row><T m>{account.email}</T>
