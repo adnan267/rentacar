@@ -3,6 +3,9 @@ import React from 'react';
 import { View, Text, TouchableOpacity, TextInput, Platform, StatusBar, Image, Linking } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons'; // only this icon font goes in the app
 import { DEVELOPER, DEVELOPER_SITE, APP_NAME } from './config';
+import Constants from 'expo-constants';
+// e.g. 1.1.0 (16): the number in brackets is the GitHub build number
+export const APP_VERSION = ((Constants.expoConfig && Constants.expoConfig.version) || '1.0.0') + (Constants.nativeBuildVersion ? ' (' + Constants.nativeBuildVersion + ')' : '');
 export const DEV_LOGO = require('../assets/xeonnet.png');
 export const DEV_LOGO_FULL = require('../assets/xeonnet-full.png');
 // Xeon Net mark on a white chip, for the red header
@@ -37,7 +40,8 @@ export const Field = ({ label, value, onChange, secure, num, ph, err, auto, caps
 // "Developed by Xeon Net" with logo; tap opens the website.
 export const Footer = () => (<TouchableOpacity onPress={() => Linking.openURL(DEVELOPER_SITE).catch(() => {})} activeOpacity={0.7} style={{ alignItems: 'center', marginTop: 24, marginBottom: 8 }}>
   <Row style={{ gap: 8 }}><Image source={DEV_LOGO} style={{ width: 26, height: 26, borderRadius: 6 }} /><Text style={{ color: P.m, fontSize: 12 }}>Developed by <Text style={{ fontWeight: '800', color: P.t }}>{DEVELOPER}</Text></Text></Row>
-  <Text style={{ color: RED, fontSize: 12, marginTop: 2, fontWeight: '600' }}>{DEVELOPER_SITE.replace(/^https?:\/\//, '')}</Text></TouchableOpacity>);
+  <Text style={{ color: RED, fontSize: 12, marginTop: 2, fontWeight: '600' }}>{DEVELOPER_SITE.replace(/^https?:\/\//, '')}</Text>
+  <Text style={{ color: P.m, fontSize: 11, marginTop: 2 }}>App version {APP_VERSION}</Text></TouchableOpacity>);
 export const Section = ({ t, style }) => <T b style={[{ marginTop: 16, marginBottom: 2, fontSize: 16 }, style]}>{t}</T>;
 
 // Red top bar (like government service apps)

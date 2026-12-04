@@ -1,13 +1,11 @@
 // "About app": who made the app (Xeon Net), version, support, privacy policy and account deletion request.
 import React from 'react';
 import { View, Image, Linking, Alert } from 'react-native';
-import Constants from 'expo-constants';
-import { Btn, Card, T, Row, Icon, DEV_LOGO_FULL } from './ui';
+import { Btn, Card, T, Row, Icon, DEV_LOGO_FULL, APP_VERSION as VERSION } from './ui';
 import { APP_NAME, DEVELOPER, DEVELOPER_SITE, SUPPORT_WHATSAPP, SUPPORT_EMAIL, PRIVACY_URL } from './config';
 import { whatsApp } from './share';
 
 const open = u => Linking.openURL(u).catch(() => Alert.alert('Could not open', u));
-export const VERSION = ((Constants.expoConfig && Constants.expoConfig.version) || '1.0.0') + (Constants.nativeBuildVersion ? ' (' + Constants.nativeBuildVersion + ')' : '');
 
 export default function About({ account }) {
   const site = DEVELOPER_SITE.replace(/^https?:\/\//, '');
