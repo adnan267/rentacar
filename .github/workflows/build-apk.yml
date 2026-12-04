@@ -52,7 +52,8 @@ jobs:
           RC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           RC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           RC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+        # real phones only (no emulator parts): about half the size, faster to download and install
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 
       # Play Store file (.aab), only when signed with the release key
       - name: Build Play Store bundle (AAB)
@@ -62,7 +63,7 @@ jobs:
           RC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           RC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           RC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease --no-daemon
+        run: ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 
       - uses: actions/upload-artifact@v4
         if: env.RC_KEYSTORE != ''
