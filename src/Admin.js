@@ -7,6 +7,7 @@ import { ensureSession } from './auth';
 import { P, RED, R, Btn, Card, T, Row, Field, Err, Footer, Header, Icon, Section, Pill, DevBadge } from './ui';
 import { APP_NAME, DEVELOPER } from './config';
 import { Logo, pickLogo } from './logo';
+import About from './About';
 
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const today = () => ymd(new Date());
@@ -83,7 +84,7 @@ export function Users({ account }) {
   useEffect(() => { reload(); }, []);
   if (!members) return <ActivityIndicator style={{ marginTop: 40 }} color={RED} />;
   return (<>{err ? <Card><Err e={err} /><Btn o t="Try again" style={{ marginTop: 8 }} onPress={reload} /></Card> : null}
-    <T m style={{ marginTop: 6 }}>Staff log in with their own email and password. Block a user to stop them at their next online check.</T>
+    <T m style={{ marginTop: 6 }}>Staff log in with their own mobile number and password. Block a user to stop them at their next online check.</T>
     <Members companyId={account.companyId} members={members} asSuper={false} reload={reload} meId={account.userId} /></>);
 }
 
@@ -206,11 +207,12 @@ export function SuperAdmin({ account, onLock, onLogout }) {
   const me = () => (<Card><Row><Icon n="shield-account" /><T b style={{ fontSize: 16 }}>{account.name}</T></Row><T m>{account.email}</T>
     <ChangePassword account={account} />
     <Row style={{ marginTop: 10 }}><Btn o icon="lock" t="Lock" onPress={onLock} style={{ flex: 1 }} /><Btn o danger icon="logout" t="Log out" onPress={onLogout} style={{ flex: 1 }} /></Row></Card>);
-  const body = () => !cos ? <ActivityIndicator style={{ marginTop: 40 }} color={RED} /> : { dash, list, pays: payList, new: newCo, co: company, me }[view]();
+  const meAll = () => <>{me()}<About account={account} /></>;
+  const body = () => !cos ? <ActivityIndicator style={{ marginTop: 40 }} color={RED} /> : { dash, list, pays: payList, new: newCo, co: company, me: meAll }[view]();
   const sub = view === 'new' ? 'New company' : view === 'co' && c ? c.name : APP_NAME;
   return (<View style={{ flex: 1, backgroundColor: P.bg }}>
     <Header title={DEVELOPER + ' Admin'} sub={sub} onBack={['new', 'co'].includes(view) ? () => { setErr(''); setView('list'); } : null}
-      right={<Row><TouchableOpacity onPress={reload} style={{ padding: 4 }}><Icon n="refresh" s={24} c="#fff" /></TouchableOpacity><DevBadge s={32} /></Row>} />
+      right={<Row style={{ gap: 6 }}><TouchableOpacity onPress={reload} style={{ padding: 4 }}><Icon n="refresh" s={24} c="#fff" /></TouchableOpacity><TouchableOpacity onPress={onLogout} style={{ padding: 4 }}><Icon n="logout" s={24} c="#fff" /></TouchableOpacity><DevBadge s={32} /></Row>} />
     {!['new', 'co'].includes(view) ? <Row style={{ backgroundColor: '#fff', borderBottomWidth: 1, borderColor: P.l }}>{tabs.map(([k, l, i]) =>
       <TouchableOpacity key={k} onPress={() => { setErr(''); setView(k); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderBottomWidth: 3, borderColor: view === k ? RED : 'transparent' }}>
         <Icon n={i} s={22} c={view === k ? RED : '#8E8E93'} /><Text style={{ fontSize: 11.5, fontWeight: '700', color: view === k ? RED : '#8E8E93' }}>{l}</Text></TouchableOpacity>)}</Row> : null}

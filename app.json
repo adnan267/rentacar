@@ -2,7 +2,7 @@
   "expo": {
     "name": "Rent A Car Manager",
     "slug": "rent-a-car-manager",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
@@ -14,7 +14,11 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#C62828"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "ios": {
       "bundleIdentifier": "com.xeonnet.rentacar"
@@ -48,7 +52,8 @@
           "microphonePermission": "Allow the app to record sound with car videos.",
           "recordAudioAndroid": true
         }
-      ]
+      ],
+      "./plugins/withReleaseSigning"
     ],
     "icon": "./assets/icon.png",
     "splash": {
@@ -61,6 +66,7 @@
       "barStyle": "light-content",
       "translucent": false
     },
-    "primaryColor": "#C62828"
+    "primaryColor": "#C62828",
+    "description": "Rent A Car Manager by Xeon Net: bookings, customers, cars, payments and A4 invoices for rent-a-car businesses."
   }
 }

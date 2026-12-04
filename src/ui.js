@@ -1,8 +1,8 @@
 // Shared look for every screen: light theme, red and white.
 import React from 'react';
 import { View, Text, TouchableOpacity, TextInput, Platform, StatusBar, Image, Linking } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { DEVELOPER, DEVELOPER_SITE } from './config';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons'; // only this icon font goes in the app
+import { DEVELOPER, DEVELOPER_SITE, APP_NAME } from './config';
 export const DEV_LOGO = require('../assets/xeonnet.png');
 export const DEV_LOGO_FULL = require('../assets/xeonnet-full.png');
 // Xeon Net mark on a white chip, for the red header
@@ -76,3 +76,13 @@ export function PinPad({ value, len = 4, onChange, onDone, busy }) {
           {k === 'del' ? <Icon n="backspace-outline" s={30} c={P.t} /> : k === 'ok' ? <Icon n="check-circle" s={40} /> : <Text style={{ fontSize: 30, fontWeight: '600', color: P.t }}>{k}</Text>}</TouchableOpacity>)}
     </View></View>);
 }
+
+// Start screen: shown for a moment while the app opens, so everyone sees who made the app.
+const APP_ICON = require('../assets/icon.png');
+export const Splash = () => (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', zIndex: 200, elevation: 200 }}>
+  <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+  <Image source={APP_ICON} style={{ width: 96, height: 96, borderRadius: 22 }} />
+  <Text style={{ fontSize: 22, fontWeight: '800', color: P.t, marginTop: 12 }}>{APP_NAME}</Text>
+  <Text style={{ color: P.m, marginTop: 40 }}>Developed by</Text>
+  <Image source={DEV_LOGO_FULL} style={{ width: 210, height: 150, marginTop: 6 }} resizeMode="contain" />
+  <Text style={{ color: RED, fontWeight: '700', marginTop: 4 }}>{DEVELOPER_SITE.replace(/^https?:\/\//, '')}</Text></View>);

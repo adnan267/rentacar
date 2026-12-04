@@ -12,13 +12,17 @@ let CO = null, ACCOUNT = null;
 const KIND = { car: 'cars', booking: 'bk', customer: 'customers' };
 const empty = () => ({ cars: [], bk: [], customers: [], dirty: {}, lastPull: null, lastSync: null });
 const key = co => 'rc_' + co;
-const load = async co => ({ ...empty(), ...(JSON.parse((await AsyncStorage.getItem(key(co))) || 'null') || {}) });
+// Kept in memory after the first read, so screens do not re-read and re-parse the whole store each time (faster).
+const cache = {};
+const load = async co => cache[co] || (cache[co] = { ...empty(), ...(JSON.parse((await AsyncStorage.getItem(key(co))) || 'null') || {}) });
 const save = (co, d) => AsyncStorage.setItem(key(co), JSON.stringify(d));
 
 // All reads and writes go through one queue, so a sync never overwrites a change made at the same moment.
 let queue = Promise.resolve();
 const tx = (fn, co = CO) => { if (!co) return Promise.reject(new Error('Not logged in.'));
-  const run = queue.then(async () => { const d = await load(co); const r = await fn(d); await save(co, d); return r; }); queue = run.catch(() => {}); return run; };
+  const run = queue.then(async () => { const d = await load(co); let r;
+    try { r = await fn(d); } catch (e) { delete cache[co]; throw e; } // a failed change is dropped: read it fresh from storage
+    await save(co, d); return r; }); queue = run.catch(() => {}); return run; };
 const read = (co = CO) => { const run = queue.then(() => load(co)); queue = run.catch(() => {}); return run; };
 const mark = (d, kind, rec) => { rec._u = Math.max(Date.now(), (rec._u || 0) + 1); d.dirty[kind + ':' + rec.id] = 1; };
 const rnd = n => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
@@ -41,9 +45,9 @@ export function useAccount(a) { CO = a ? a.companyId : null; ACCOUNT = a; status
 export const setAccount = a => { ACCOUNT = a; };
 
 // ---- reads ----
-export const listVehicles = async () => (await read()).cars;
+export const listVehicles = async () => (await read()).cars.slice();
 export const listBookings = async () => (await read()).bk.slice().sort((a, b) => (a.created || 0) - (b.created || 0));
-export const listCustomers = async () => (await read()).customers;
+export const listCustomers = async () => (await read()).customers.slice();
 export const pendingCount = async () => Object.keys((await read()).dirty).length;
 export const lastSync = async () => (await read()).lastSync;
 
@@ -71,9 +75,35 @@ export async function createBooking(p) {
   });
   changed(); return b;
 }
+// What the customer still has to pay. Open bookings (no return date) are worked out at return, so 0 here.
+export const due = b => b.cancelled ? 0 : b.returned ? Math.max(0, (b.settlement && b.settlement.extraDue) || 0) : b.open ? 0 : Math.max(0, b.total - b.paid);
+// Any payment at any time (advance, balance, or extra after return). Kept in a list for the invoice.
 export async function recordPayment(id, amount, method) {
-  const b = await tx(d => { const b = d.bk.find(x => x.id === id); if (!b) throw new Error('Booking not found.'); b.paid += amount; b.lastMethod = method; mark(d, 'booking', b); return b; });
+  amount = Math.round(+amount || 0); if (amount <= 0) throw new Error('Enter the amount received.');
+  const b = await tx(d => { const b = d.bk.find(x => x.id === id); if (!b) throw new Error('Booking not found.'); if (b.cancelled) throw new Error('This booking is cancelled.');
+    b.paid += amount; b.lastMethod = method; b.payments = [...(b.payments || []), { amount, method, date: localDay(), by: ACCOUNT && ACCOUNT.name }];
+    if (b.returned && b.settlement) b.settlement = { ...b.settlement, extraDue: Math.max(0, (b.settlement.extraDue || 0) - amount) };
+    mark(d, 'booking', b); return b; });
   changed(); return b;
+}
+// Cancel a booking before the car is handed over. The car becomes available again.
+// refund = true: the advance was given back (received becomes 0). false: the advance is kept.
+export async function cancelBooking(id, refund) {
+  const b = await tx(d => { const b = d.bk.find(x => x.id === id);
+    if (!b || b.returned || b.cancelled) throw new Error('This booking cannot be cancelled.');
+    if (b.handedOver) throw new Error('The car is already handed over. Use "Return car" instead.');
+    b.cancelled = { at: new Date().toISOString(), by: ACCOUNT && ACCOUNT.name, refunded: refund ? b.paid : 0 };
+    if (refund) b.paid = 0; b.total = b.paid; b.open = false; mark(d, 'booking', b);
+    const c = d.cars.find(x => x.id === b.vehicleId) || d.cars.find(x => x.reg === b.reg);
+    if (c && c.status === 'Rented' && !d.bk.some(x => x !== b && !x.returned && !x.cancelled && (x.vehicleId === c.id || x.reg === c.reg))) { c.status = 'Available'; mark(d, 'car', c); }
+    return b; });
+  changed(); return b;
+}
+export async function updateCustomer(id, patch) {
+  await tx(d => { const c = d.customers.find(x => x.id === id); if (!c) throw new Error('Customer not found.');
+    Object.assign(c, { ...patch, photos: { ...(c.photos || {}), ...(patch.photos || {}) } }); mark(d, 'customer', c);
+    d.bk.forEach(b => { if (b.customerId === id && !b.returned && !b.cancelled) { b.name = c.name; b.mobile = c.mobile; mark(d, 'booking', b); } }); });
+  changed();
 }
 export async function addCustomer(c) {
   const n = await tx(d => {

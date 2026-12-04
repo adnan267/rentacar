@@ -28,12 +28,47 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Play Store key (only when the 4 secrets are added in GitHub settings; see docs/PLAY_STORE.md)
+      - name: Release signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/upload-key.jks"
+            echo "RC_KEYSTORE=$RUNNER_TEMP/upload-key.jks" >> "$GITHUB_ENV"
+            echo "Signing with the Xeon Net release key."
+          else
+            echo "No release key secrets: signing with the test key (APK only, no Play Store file)."
+          fi
+
       - name: Generate Android project
+        env:
+          VERSION_CODE: ${{ github.run_number }}
         run: npx expo prebuild --platform android --no-install --clean
 
       - name: Build release APK (JavaScript bundled inside, works without a computer)
         working-directory: android
+        env:
+          RC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
+
+      # Play Store file (.aab), only when signed with the release key
+      - name: Build Play Store bundle (AAB)
+        if: env.RC_KEYSTORE != ''
+        working-directory: android
+        env:
+          RC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        if: env.RC_KEYSTORE != ''
+        with:
+          name: rentacar-playstore-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
 
       - name: Rename APK
         run: |
@@ -53,4 +88,4 @@ jobs:
         run: |
           gh release delete apk-latest --yes --cleanup-tag || true
           gh release create apk-latest out/RentACarManager.apk --target "$GITHUB_SHA" --title "Rent A Car Manager - latest APK" \
-            --notes "Built from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) on $(date -u '+%Y-%m-%d %H:%M UTC'). Developed by Xeon Net - xeonnet.site" --prerelease
+            --notes "Build ${{ github.run_number }} from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) on $(date -u '+%Y-%m-%d %H:%M UTC'). Developed by Xeon Net - xeonnet.site" --prerelease

@@ -11,7 +11,10 @@ Android app for rent-a-car businesses. Xeon Net gives the app to many companies;
 - **Data:** everything is saved on the phone first, so the app works without internet. Only logins and the text records (bookings, payments, customers, cars) go online. When there is internet they are copied to the online backup and to the other phones of the same company. If a phone is reset, install the app and log in to get them back. If two phones change the same record, the newest change is kept.
 - **Pictures stay on the phone:** CNIC and customer photos are never uploaded, so they use no online space. They are lost if the phone is reset.
 - **Car videos:** record (or choose) a video of the car at handover, at return, or any time from the vehicle page. Videos are saved only on the phone, never uploaded. Each video has a "Save in gallery" button to keep a copy in the phone gallery.
-- **Branding:** each company has its own name and logo (set by Xeon Net admin). They show in the app, on invoices and in the PDF.
+- **Branding:** each company has its own name and logo (set by Xeon Net admin). They show in the app, on invoices and in the PDF. The app itself is branded Xeon Net: start screen, footer on every screen, "About app", the PDF footer and WhatsApp messages.
+- **Invoice:** one A4 page (left: customer, rent, documents, terms, signatures; right: big car photos at handover and return). Save to a phone folder, print, or send as PDF; or send the details as a WhatsApp message to the customer.
+- **Payments:** receive any amount at any time (advance, balance, extra after return). Bookings can be cancelled before handover (advance kept or given back). Cars and customers can be edited.
+- **Speed:** data is kept in memory after the first read, photos are saved at most 1600 px, lists show the newest 30-50 first.
 
 - **Bookings in one go:** the customer (CNIC, name, mobile, photos) and the car (number, name, model, rent) are typed in the booking. A known CNIC or car number fills the details; new ones are saved automatically.
 - **Look:** light red-and-white theme, home screen tiles, bank-style PIN pad, car app icon.
@@ -32,7 +35,7 @@ Android app for rent-a-car businesses. Xeon Net gives the app to many companies;
 ## Get the APK
 GitHub → **Actions** → **Build APK** → **Run workflow** (it also runs on every push to `main`). After about 10 minutes the newest APK is at https://github.com/adnan267/rentacar/releases/download/apk-latest/RentACarManager.apk — open that link on the phone and install it (allow "install unknown apps"). It is also under Artifacts on the run page.
 
-This APK is for direct installation, not the Play Store.
+For the Play Store (signing key, AAB file, privacy policy, store listing) see `docs/PLAY_STORE.md`.
 
 ## Run on a computer
 `npm install`, then `npx expo start`. Expo Go cannot run all features. Use a development build or the APK.
